@@ -24,6 +24,8 @@ private struct InlineWriter {
     let chars: [Character]
     /// `needsEscape[i]`: `chars[i]` is written with a backslash before it (unstyled and styled text, not code).
     private(set) var needsEscape: [Bool]
+    /// `leadsLine[i]`: `chars[i]` is a space or tab with only spaces and tabs before it on its line.
+    let leadsLine: [Bool]
     let pieces: [Piece]
     var out = ""
 
@@ -34,6 +36,16 @@ private struct InlineWriter {
         let chars = Array(text.string)
         self.chars = chars
         needsEscape = InlineWriter.escapes(chars)
+        var leads = [Bool](repeating: false, count: chars.count)
+        var atLineStart = true
+        for (index, character) in chars.enumerated() {
+            if atLineStart, character == " " || character == "\t" {
+                leads[index] = true
+            } else {
+                atLineStart = character == "\n"
+            }
+        }
+        leadsLine = leads
         var pieces: [Piece] = []
         var cursor = 0
         for run in text.runs {
@@ -185,8 +197,18 @@ private struct InlineWriter {
 
     private mutating func writeText(_ range: Range<Int>) {
         for offset in range {
-            if needsEscape[offset] { out += "\\" }
-            out.append(chars[offset])
+            let character = chars[offset]
+            if character == "\n" {
+                // A line break is written only between two lines that have content; a blank line would end the block.
+                let between = offset > 0 && offset + 1 < chars.count && chars[offset + 1] != "\n"
+                out += between ? "\n" : "&#10;"
+            } else if leadsLine[offset] {
+                // Whitespace opening a line would be dropped, or make an indented code block.
+                out += character == " " ? "&#32;" : "&#9;"
+            } else {
+                if needsEscape[offset] { out += "\\" }
+                out.append(character)
+            }
         }
     }
 

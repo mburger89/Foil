@@ -12,8 +12,8 @@ extension Page {
     ///
     /// Known limits, each a decision and not an accident:
     /// - An empty `.paragraph` writes nothing, neither lines nor its own gap, so it does not survive a reload.
-    /// - An empty `.quote` writes `>`, which reads back as a `.raw` block.
-    /// - Text that holds a blank line (`\n\n`) writes it, and the blank line splits the block on reading.
+    /// - An empty `.quote` writes `>`; text holding a blank line or a line that starts with whitespace is written with
+    ///   character references (`InlineText.markdown()`), so the block stays one block.
     public func data() -> Data {
         Data(written().bytes)
     }

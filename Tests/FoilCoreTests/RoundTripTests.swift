@@ -109,14 +109,6 @@ private func canonicalWriteReadsBack(_ markdown: String) -> (readsBack: Bool, wr
 /// Each is a known issue: its check runs under `withKnownIssue`, so the test fails when one starts to work and the
 /// list stays true. Nothing else may fail.
 private let knownCanonicalIssues: [(cause: String, examples: [(fixture: String, number: Int)])] = [
-    // A decoded entity (`&#10;&#10;`) makes a paragraph's text hold a blank line, which the writer writes as one and
-    // so splits the paragraph. `PageWriter.data()` documents it. Fixing it is the inline writer's: write `&#10;`.
-    ("a character reference decodes to a blank line in a paragraph's text",
-     [("commonmark-0.31.2", 39), ("gfm-0.29", 335)]),
-    // A decoded `&#9;` makes a paragraph's text start with a tab, which the writer writes as it is, so it reads
-    // back as an indented code block. Fixing it is the inline writer's: write `&#9;` at a line's start.
-    ("a character reference decodes to a leading tab in a paragraph's text",
-     [("commonmark-0.31.2", 40), ("gfm-0.29", 336)]),
     // A link with no text (`[](x.md)`) is a paragraph with an empty text: decision 2 writes an empty paragraph as
     // nothing, so it does not survive a reload.
     ("an empty paragraph is not written (a link with no text)",
@@ -545,4 +537,60 @@ private func repeated(_ blocks: Int) -> String {
     var paragraph = page("- a\n- b\n")
     paragraph.blocks.append(Block(kind: .paragraph, text: InlineText("p")))
     #expect(paragraph.markdown() == "- a\n- b\n\np\n")
+}
+
+@Test func mixedNestedListsReadAsChildrenAndRoundTrip() {
+    let sources = [
+        // Depth 1: a numbered list after bullets under one item, then more.
+        "- a\n  - b\n  - c\n  1. d\n  2. e\n- f\n",
+        // Depth 1 with a to-do list and a blank line between the lists.
+        "1. a\n   - [ ] b\n\n   1. c\n   2. d\n2. e\n",
+        // Depth 2.
+        "- a\n  - b\n    - c\n    1. d\n  2. e\n",
+        // The top level: a bullet list directly followed by a numbered list.
+        "- a\n- b\n1. c\n2. d\n",
+        "- a\n- b\n\n3. c\n4. d\n\n* e\n"
+    ]
+    for source in sources {
+        var read = Page(markdown: source)
+        #expect(!hasRaw(read), "\(source.debugDescription)")
+        #expect(Array(read.data()) == bytes(source))
+        #expect(tiled(read) == bytes(source))
+        read.forgetSource()
+        let back = Page(markdown: read.markdown())
+        #expect(back.blocks == read.blocks, "\(source.debugDescription) -> \(read.markdown().debugDescription)")
+    }
+    let first = Page(markdown: sources[0]).blocks[0]
+    #expect(first.children.map(\.kind) == [.bullet, .bullet, .numbered, .numbered])
+    #expect(first.children.map(\.text.string) == ["b", "c", "d", "e"])
+    #expect(Page(markdown: sources[3]).blocks.map(\.kind) == [.bullet, .bullet, .numbered, .numbered])
+    // A numbered item after a numbered item of another original list counts on from it, and a changed item of the
+    // second list copies that list's own numbering.
+    var numbered = Page(markdown: sources[4])
+    numbered.blocks[3].source = nil
+    #expect(numbered.markdown() == "- a\n- b\n\n3. c\n4. d\n\n* e\n")
+    var added = Page(markdown: sources[0])
+    added.blocks[0].children.append(Block(kind: .numbered, text: InlineText("g")))
+    #expect(added.markdown() == "- a\n  - b\n  - c\n  1. d\n  2. e\n  3. g\n- f\n")
+    // Rewritten, a bullet then a numbered item are two lists, and the numbered ones count up.
+    var kinds = Page()
+    kinds.blocks = [Block(kind: .bullet, text: InlineText("a"), children: [
+        Block(kind: .bullet, text: InlineText("b")), Block(kind: .numbered, text: InlineText("c")),
+        Block(kind: .numbered, text: InlineText("d"))])]
+    #expect(kinds.markdown() == "- a\n  - b\n\n  1. c\n  2. d\n")
+    #expect(Page(markdown: kinds.markdown()).blocks == kinds.blocks)
+}
+
+@Test func anEmptyQuoteIsAnEmptyQuote() {
+    for source in [">\n", ">", "> \n", "a\n\n>\n\nb\n"] {
+        let read = Page(markdown: source)
+        #expect(read.blocks.contains { $0.kind == .quote && $0.text.string.isEmpty }, "\(source.debugDescription)")
+        #expect(Array(read.data()) == bytes(source))
+        #expect(tiled(read) == bytes(source))
+    }
+    var built = Page()
+    built.blocks = [Block(kind: .quote)]
+    #expect(built.markdown() == ">\n")
+    #expect(Page(markdown: built.markdown()).blocks == built.blocks)
+    #expect(Page(markdown: "> a\n>\n> b\n").blocks.map(\.kind) == [.raw])
 }

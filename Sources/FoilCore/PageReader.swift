@@ -73,6 +73,7 @@ private struct PageBlockReader {
         case .table:
             return [place(raw(range), range)]
         case .blockQuote:
+            if node.children.isEmpty { return [place(Block(kind: .quote), range)] }
             if node.children.count == 1, case .paragraph(let text) = node.children[0].kind {
                 return [place(Block(kind: .quote, text: InlineText(markdownRuns: markdownInlineRuns(text))), range)]
             }
@@ -101,19 +102,16 @@ private struct PageBlockReader {
         return Block(kind: .raw, text: InlineText(String(bytes: bytes[range.lowerBound..<end], encoding: .utf8) ?? ""))
     }
 
-    /// A list whose every item is one paragraph, or empty, optionally followed by one list that itself qualifies
-    /// (an empty item may hold just that nested list).
+    /// A list whose every item is one paragraph, or empty, optionally followed by one or more lists that each
+    /// qualify (an empty item may hold just such lists).
     private static func qualifies(_ list: MarkdownSourceNode) -> Bool {
         list.children.allSatisfy { item in
             guard case .listItem = item.kind else { return false }
             var rest = item.children[...]
             if let first = rest.first, case .paragraph = first.kind { rest = rest.dropFirst() }
-            switch rest.count {
-            case 0: return true
-            case 1:
-                guard case .list = rest[rest.startIndex].kind else { return false }
-                return qualifies(rest[rest.startIndex])
-            default: return false
+            return rest.allSatisfy { node in
+                guard case .list = node.kind else { return false }
+                return qualifies(node)
             }
         }
     }
@@ -130,12 +128,11 @@ private struct PageBlockReader {
                 rest = rest.dropFirst()
             }
             let kind: BlockKind = task.map { .todo(checked: $0) } ?? (ordered ? .numbered : .bullet)
-            let nested = rest.first
-            // The item's own lines end where its nested list starts.
-            let end = base + (nested?.range.lowerBound ?? item.range.upperBound)
+            // The item's own lines end where its first nested list starts.
+            let end = base + (rest.first?.range.lowerBound ?? item.range.upperBound)
             let range = base + item.range.lowerBound..<max(end, base + item.range.lowerBound)
             var block = place(Block(kind: kind, text: InlineText(markdownRuns: markdownInlineRuns(text))), range)
-            if let nested { block.children = items(of: nested) }
+            block.children = rest.flatMap { items(of: $0) }
             blocks.append(block)
         }
         return blocks
