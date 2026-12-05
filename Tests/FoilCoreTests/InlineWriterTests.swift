@@ -33,7 +33,7 @@ private func inlineText(_ runs: [MarkdownInlineRun]) -> InlineText {
 private func readBack(_ text: InlineText) -> InlineText { inlineText(markdownInlineRuns(text.markdown())) }
 
 /// A small seeded generator: `SystemRandomNumberGenerator` cannot be seeded (SplitMix64).
-private struct SeededGenerator: RandomNumberGenerator {
+struct SeededGenerator: RandomNumberGenerator {
     var state: UInt64
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
@@ -132,7 +132,7 @@ private func randomText(_ generator: inout SeededGenerator, alphabet: [Character
 /// - two styles' stretches are nested or apart, never crossing;
 /// - the text holds no `www.`, `://` or `@`: the reader turns an address in plain text into a link run, which is
 ///   the rule `aPlainURLIsWrittenBareAndReadsBackAsALink` pins, not a round trip of the same value.
-private func isReadable(_ text: InlineText) -> Bool {
+func isReadable(_ text: InlineText) -> Bool {
     let lowered = text.string.lowercased()
     if lowered.contains("www.") || lowered.contains("://") || lowered.contains("@") { return false }
     let characters = Array(text.string)

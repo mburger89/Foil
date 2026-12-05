@@ -19,12 +19,12 @@ public struct Page: Sendable {
     /// The bytes the page was read from, byte order mark and front matter included. Block ranges index into them.
     let original: [UInt8]
     /// True when a UTF-8 byte order mark precedes front matter, which is then kept apart from it. With no front
-    /// matter the mark is part of the first block's gap instead.
-    let byteOrderMark: Bool
+    /// matter the mark is part of the first block's gap instead, until an edit moves it here (`claimByteOrderMark`).
+    var byteOrderMark: Bool
     /// The front matter's bytes in `original`; empty when the page has none.
     let headerRange: Range<Int>
     /// The bytes after the last block: blank lines, or everything of a page with no blocks.
-    let tail: Range<Int>
+    var tail: Range<Int>
 
     /// An empty page, LF.
     public init() {
