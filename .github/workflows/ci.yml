@@ -9,7 +9,7 @@ on:
 # does on a developer's machine. It is pinned by SHA: a MetalUI change cannot turn Foil red, and a
 # Foil PR that needs a MetalUI fix bumps this line.
 env:
-  METALUI_REF: 2176702f20ef471f7a2858395ff3c3c0a87a7644
+  METALUI_REF: b70544ee9bed3083df4c441ab01a229a831438fa
   SDL_VERSION: 3.4.16
 
 jobs:
