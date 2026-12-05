@@ -30,7 +30,8 @@ public struct InlineRun: Hashable, Sendable {
 /// A string with styled runs over it. Offsets count `Character`s. Every operation costs time linear in the text's
 /// length plus its run count (one pass to turn offsets into string indexes, one over the runs).
 public struct InlineText: Hashable, Sendable {
-    public var string: String
+    /// The text. Read-only from outside: every change goes through `replace`, which keeps `runs` pointing at it.
+    public private(set) var string: String
     /// Ascending, non-overlapping, never empty-ranged, never unstyled, with neighbours of equal attributes merged.
     public private(set) var runs: [InlineRun]
 
@@ -44,15 +45,20 @@ public struct InlineText: Hashable, Sendable {
     public var count: Int { string.count }
 
     /// Replaces `range` (clamped to the text) with `text`, shifting and clipping runs. Text that brings no runs of its
-    /// own takes the attributes of the Character before the range, so typing inside a run or at its end extends it
-    /// and typing at its start does not.
+    /// own takes the style of the Character before the range, so typing inside a run or at its end extends it and
+    /// typing at its start does not. It takes the link only when the Characters on both sides of the range carry the
+    /// same link (typing inside it): a link does not grow at its end.
     public mutating func replace(_ range: Range<Int>, with text: InlineText) {
         let oldCount = count
         let lo = min(max(range.lowerBound, 0), oldCount)
         let hi = min(max(range.upperBound, lo), oldCount)
         let insertedCount = text.count
-        let inherited: (style: InlineStyle, link: String?)? =
-            text.runs.isEmpty && insertedCount > 0 && lo > 0 ? attributes(at: lo - 1) : nil
+        var inherited: (style: InlineStyle, link: String?)?
+        if text.runs.isEmpty && insertedCount > 0 && lo > 0 {
+            inherited = attributes(at: lo - 1)
+            // A link stops at its end: it is inherited only by text typed inside it.
+            if let link = inherited?.link, attributes(at: hi).link != link { inherited?.link = nil }
+        }
 
         let start = string.index(string.startIndex, offsetBy: lo)
         let end = string.index(start, offsetBy: hi - lo)

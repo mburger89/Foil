@@ -66,10 +66,7 @@ private func run(_ lower: Int, _ upper: Int, _ style: InlineStyle, link: String?
     swapped.replace(2..<4, with: InlineText("PQ", runs: [run(1, 2, italic)]))
     #expect(swapped.string == "abPQefgh")
     #expect(swapped.runs == [run(3, 4, italic), run(6, 8, italic)])
-    // Inherited attributes include a link; text that brings its own runs does not inherit.
-    var linked = InlineText("abcd", runs: [run(0, 2, bold, link: "u")])
-    linked.replace(2..<2, with: InlineText("X"))
-    #expect(linked.runs == [run(0, 3, bold, link: "u")])
+    // Text that brings its own runs does not inherit.
     var plain = InlineText("abcd", runs: [run(0, 2, bold)])
     plain.replace(2..<2, with: InlineText("XY", runs: [run(1, 2, italic)]))
     #expect(plain.runs == [run(0, 2, bold), run(3, 4, italic)])
@@ -78,6 +75,34 @@ private func run(_ lower: Int, _ upper: Int, _ style: InlineStyle, link: String?
     clamped.replace(6..<99, with: InlineText("Z"))
     #expect(clamped.string == "abcdefZ")
     #expect(clamped.runs == [run(2, 4, bold)])
+}
+
+@Test func typingAtALinksEndDoesNotExtendTheLink() {
+    // At the end of a link: no link.
+    var atEnd = InlineText("abcd", runs: [run(0, 2, [], link: "u")])
+    atEnd.replace(2..<2, with: InlineText("X"))
+    #expect(atEnd.runs == [run(0, 2, [], link: "u")])
+    // Inside a link: linked.
+    var inside = InlineText("abcd", runs: [run(0, 3, [], link: "u")])
+    inside.replace(2..<2, with: InlineText("X"))
+    #expect(inside.runs == [run(0, 4, [], link: "u")])
+    // At the end of a bold link: bold, not linked.
+    var boldLink = InlineText("abcd", runs: [run(0, 2, bold, link: "u")])
+    boldLink.replace(2..<2, with: InlineText("X"))
+    #expect(boldLink.runs == [run(0, 2, bold, link: "u"), run(2, 3, bold)])
+    // A selection inside a link, replaced, stays linked; one ending at the link's end does not.
+    var selected = InlineText("abcde", runs: [run(0, 4, [], link: "u")])
+    selected.replace(1..<3, with: InlineText("X"))
+    #expect(selected.runs == [run(0, 3, [], link: "u")])
+    var tail = InlineText("abcde", runs: [run(0, 4, [], link: "u")])
+    tail.replace(2..<4, with: InlineText("X"))
+    #expect(tail.runs == [run(0, 2, [], link: "u")])
+    // Two different links meeting at the point: neither is extended.
+    var meeting = InlineText("abcd", runs: [run(0, 2, [], link: "u"), run(2, 4, [], link: "v")])
+    meeting.replace(2..<2, with: InlineText("X"))
+    #expect(meeting.runs == [run(0, 2, [], link: "u"), run(3, 5, [], link: "v")])
+    // The string is read-only: the only way in is replace.
+    #expect(atEnd.string == "abXcd")
 }
 
 @Test func sliceAndPlusAreInverse() {
@@ -230,7 +255,8 @@ private struct SplitMix: RandomNumberGenerator {
         case 0:
             let letters = (0..<Int.random(in: 0...4, using: &rng)).map { _ in UInt8.random(in: 97...122, using: &rng) }
             let word = String(letters.map { Character(UnicodeScalar($0)) })
-            let inherited = lo > 0 ? model.cells[lo - 1] : (InlineStyle(), nil)
+            var inherited: (InlineStyle, String?) = lo > 0 ? model.cells[lo - 1] : (InlineStyle(), nil)
+            if let link = inherited.1, !(hi < model.cells.count && model.cells[hi].1 == link) { inherited.1 = nil }
             text.replace(lo..<hi, with: InlineText(word))
             model.chars.replaceSubrange(lo..<hi, with: Array(word))
             model.cells.replaceSubrange(lo..<hi, with: Array(repeating: inherited, count: word.count))
