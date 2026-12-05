@@ -140,3 +140,19 @@ private let awkward = "---\r\n# a comment\r\ntitle:   Spaced   out  \r\nmeta:\r\
     #expect(text(found.bytes(lineEnding: .lf)) == "---\nb: 2\na: 3\n---\n")
     #expect(found["a"] == nil)
 }
+
+@Test func aDividerAtTheTopWithALaterDividerIsBody() {
+    for source in ["---\n\nIntro\n\n---\n# H\n", "---\nSome text\n---\n", "---\n\ntitle: x\n---\n"] {
+        let split = FrontMatter.split(bytes(source))
+        #expect(split.frontMatter == nil, "\(source.debugDescription)")
+        #expect(split.bodyStart == 0)
+    }
+}
+
+@Test func aHeaderWithNestedMapsCommentsAndBlankLinesIsStillAHeader() {
+    let source = "---\ntitle: x\n\nmeta:\n  a: 1\n# note\n---\nbody"
+    let split = FrontMatter.split(bytes(source))
+    #expect(split.frontMatter != nil)
+    #expect(split.bodyStart == source.utf8.count - 4)
+    #expect(text(split.frontMatter?.bytes(lineEnding: .lf) ?? []) == "---\ntitle: x\n\nmeta:\n  a: 1\n# note\n---\n")
+}

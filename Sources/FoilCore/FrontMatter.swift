@@ -65,9 +65,15 @@ public struct FrontMatter: Hashable, Sendable {
         guard let closeIndex = lines.indices.dropFirst().first(where: { isFence(lines[$0].text, closing: true) }) else {
             return (nil, 0)
         }
+        // Pandoc's rule: a blank line right after the opening fence makes it a divider, and every line inside must be
+        // header-shaped, so a page that opens with a divider keeps its text as body.
+        if closeIndex > 2, isBlank(lines[1].text) { return (nil, 0) }
         var header = FrontMatter()
         header.fences = (Array(bytes[first.range]), Array(bytes[lines[closeIndex].range]))
         header.entries = parse(lines[1..<closeIndex], in: bytes)
+        for entry in header.entries where entry.key == nil {
+            guard let text = String(bytes: entry.original, encoding: .utf8), headerShaped(text) else { return (nil, 0) }
+        }
         return (header, lines[closeIndex].range.upperBound)
     }
 
@@ -146,6 +152,27 @@ extension FrontMatter {
             start = end
         }
         return lines
+    }
+
+    private static func isBlank(_ text: ArraySlice<UInt8>) -> Bool { text.allSatisfy { $0 == 32 || $0 == 9 } }
+
+    /// Whether a line the parser did not claim can sit in a header: blank, a comment, indented, an item line, or a
+    /// `key:` line the parser declined (nested map, block scalar, anchor).
+    private static func headerShaped(_ line: String) -> Bool {
+        let text = line.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
+        guard let first = text.first else { return true }
+        if first == " " || first == "\t" || first == "#" { return true }
+        if text == "-" || text.hasPrefix("- ") { return true }
+        guard first != "[" else { return false }
+        var index = text.startIndex
+        while index < text.endIndex {
+            if text[index] == ":" {
+                let after = text.index(after: index)
+                if after == text.endIndex || text[after] == " " || text[after] == "\t" { return true }
+            }
+            index = text.index(after: index)
+        }
+        return false
     }
 
     private static func isFence(_ text: ArraySlice<UInt8>, closing: Bool) -> Bool {
