@@ -129,8 +129,12 @@ private func randomText(_ generator: inout SeededGenerator, alphabet: [Character
 /// - every unbroken stretch of bold, italic or strikethrough begins and ends with an unlinked, uncoded ASCII letter or
 ///   digit (a delimiter does not open before whitespace or close after it, and next to punctuation it opens or closes
 ///   only beside whitespace or punctuation);
-/// - two styles' stretches are nested or apart, never crossing.
+/// - two styles' stretches are nested or apart, never crossing;
+/// - the text holds no `www.`, `://` or `@`: the reader turns an address in plain text into a link run, which is
+///   the rule `aPlainURLIsWrittenBareAndReadsBackAsALink` pins, not a round trip of the same value.
 private func isReadable(_ text: InlineText) -> Bool {
+    let lowered = text.string.lowercased()
+    if lowered.contains("www.") || lowered.contains("://") || lowered.contains("@") { return false }
     let characters = Array(text.string)
     let attributes = (0..<characters.count).map { text.attributes(at: $0) }
     if attributes.contains(where: { $0.style.contains(.code) && $0.link != nil }) { return false }
@@ -198,18 +202,57 @@ private func isReadable(_ text: InlineText) -> Bool {
     #expect(checked == 3000, "only \(checked) of \(drawn) generated values were readable")
 }
 
-@Test func plainTextThatLooksLikeAnAddressStaysPlain() {
-    for text in ["www.example.com", "see www.example.com/a_b.", "http://x.y", "https://x.y/z", "ftp://x.y", "(www.x.com)", "http://", "WWW.X.COM"] {
-        let value = InlineText(text)
-        #expect(readBack(value) == value, "\(text)")
-    }
-    #expect(InlineText("http://x.y").markdown() == "http\\://x.y")
+@Test func aPlainURLIsWrittenBareAndReadsBackAsALink() {
+    // Deliberate normalisation: a URL, `www.` address or e-mail address in plain text is written as typed, and the
+    // reader makes it a link run whose text is the address.
+    let url = "https://example.com/a"
+    let sentence = InlineText("see \(url) now")
+    #expect(sentence.markdown() == "see https://example.com/a now")
+    #expect(readBack(sentence) == InlineText("see \(url) now", runs: [run(4, 4 + url.count, [], link: url)]))
+    let www = InlineText("www.example.com")
+    #expect(www.markdown() == "www.example.com")
+    #expect(readBack(www) == InlineText("www.example.com", runs: [run(0, 15, [], link: "http://www.example.com")]))
+    let mail = InlineText("a@b.co")
+    #expect(mail.markdown() == "a@b.co")
+    #expect(readBack(mail) == InlineText("a@b.co", runs: [run(0, 6, [], link: "mailto:a@b.co")]))
+    // Under a style the address is still bare.
+    let styled = InlineText(url, runs: [run(0, url.count, bold)])
+    #expect(styled.markdown() == "**https://example.com/a**")
+    #expect(readBack(styled) == InlineText(url, runs: [run(0, url.count, bold, link: url)]))
     // A `!` before a link would start an image.
     let bang = InlineText("!x", runs: [run(1, 2, [], link: "g.md")])
     #expect(bang.markdown() == "\\![x](g.md)")
     #expect(readBack(bang) == bang)
     // An entity written out is text.
     #expect(readBack(InlineText("&amp; &#35; &copy;")) == InlineText("&amp; &#35; &copy;"))
+}
+
+@Test func aLinkWhoseTextIsItsURLIsWrittenBare() {
+    let url = "https://example.com/a"
+    let bare = InlineText(url, runs: [run(0, url.count, [], link: url)])
+    #expect(bare.markdown() == url)
+    #expect(readBack(bare) == bare)
+    let inSentence = InlineText("see \(url) now", runs: [run(4, 4 + url.count, [], link: url)])
+    #expect(inSentence.markdown() == "see https://example.com/a now")
+    #expect(readBack(inSentence) == inSentence)
+    let www = InlineText("www.x.com", runs: [run(0, 9, [], link: "http://www.x.com")])
+    #expect(www.markdown() == "www.x.com")
+    #expect(readBack(www) == www)
+    // Each of these must fall back to `[text](destination)`: the bare text would link something else.
+    let fallbacks: [(InlineText, String)] = [
+        // A letter right after the link would extend the URL.
+        (InlineText(url + "b", runs: [run(0, url.count, [], link: url)]), "[\(url)](\(url))b"),
+        // A trailing dot is trimmed from an autolink.
+        (InlineText(url + ".", runs: [run(0, url.count + 1, [], link: url + ".")]), "[\(url).](\(url).)"),
+        // A letter right before `www.` is not a boundary.
+        (InlineText("xwww.x.com", runs: [run(1, 10, [], link: "http://www.x.com")]), "x[www.x.com](http://www.x.com)"),
+        // The destination is not the one the reader gives the text.
+        (InlineText(url, runs: [run(0, url.count, [], link: "g.md")]), "[\(url)](g.md)")
+    ]
+    for (value, expected) in fallbacks {
+        #expect(value.markdown() == expected)
+        #expect(readBack(value) == value, "\(expected)")
+    }
 }
 
 @Test func whitespaceAtAStyledEdgeIsWrittenOutsideTheDelimiters() {
@@ -242,9 +285,7 @@ private func isReadable(_ text: InlineText) -> Bool {
         // The reader keeps no code inside a link and no link inside code.
         ("code that is a link", InlineText("ab", runs: [run(0, 2, code, link: "g.md")])),
         // The reader turns a newline in a code span into a space.
-        ("a newline in code", InlineText("a\nb", runs: [run(0, 3, code)])),
-        // An address is linked after escapes are resolved: no escape prevents it.
-        ("an e-mail address in plain text", InlineText("a@b.co"))
+        ("a newline in code", InlineText("a\nb", runs: [run(0, 3, code)]))
     ]
     for (name, value) in cases {
         withKnownIssue("\(name): \(value.string.debugDescription) -> \(value.markdown().debugDescription)") {

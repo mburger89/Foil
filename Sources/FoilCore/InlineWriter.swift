@@ -1,3 +1,5 @@
+import MetalUIMarkdown
+
 extension InlineText {
     /// The text as inline Markdown that reads back to the same text and styles: `**` bold, `*` italic, `~~`
     /// strikethrough, backticks for code, `[text](destination)` for a link.
@@ -71,25 +73,10 @@ private struct InlineWriter {
                 }
             }
             if scalar == "&", entityFollows(chars, after: index) { flags[index] = true }
-            if startsAutolink(chars, at: index) { flags[index] = true }
             lineStart = chars[index] == "\n"
             index += 1
         }
         return flags
-    }
-
-    /// The reader links `www.x`, `http://x`, `https://x` and `ftp://x` in plain text: the dot after `www` and the colon
-    /// before `//` are escaped, which keeps the text. (An address `a@b.co` is linked after escapes are resolved, so
-    /// no escape prevents it.)
-    private static func startsAutolink(_ chars: [Character], at index: Int) -> Bool {
-        switch chars[index] {
-        case ".":
-            return index >= 3 && String(chars[(index - 3)..<index]).lowercased() == "www"
-        case ":":
-            return index + 2 < chars.count && chars[index + 1] == "/" && chars[index + 2] == "/" && index > 0 && chars[index - 1].isLetter
-        default:
-            return false
-        }
     }
 
     /// `&name;`, `&#12;` or `&#x1F;` follows the ampersand at `index`.
@@ -168,15 +155,32 @@ private struct InlineWriter {
             let group = pieces[index..<end]
             index = end
             if let link {
-                out += "["
-                for piece in group { writeText(piece.range) }
-                out += "](" + InlineWriter.destination(link) + ")"
+                let text = String(group.flatMap { chars[$0.range] })
+                if readsAsAutolink(text, link, followedBy: group.last!.range.upperBound) {
+                    out += text
+                } else {
+                    out += "["
+                    for piece in group { writeText(piece.range) }
+                    out += "](" + InlineWriter.destination(link) + ")"
+                }
             } else if isCode {
                 writeCode(String(group.flatMap { chars[$0.range] }))
             } else {
                 for piece in group { writeText(piece.range) }
             }
         }
+    }
+
+    /// Whether `text`, written bare where it stands, reads back as one link to `link` and nothing else is linked or
+    /// styled. The reader links a bare `https://x`, `www.x` or `a@b.co`; trimming of trailing punctuation, or a
+    /// letter right before or after, can change what it links, so the check reads the text with its neighbours.
+    private func readsAsAutolink(_ text: String, _ link: String, followedBy next: Int) -> Bool {
+        var after = ""
+        if next < chars.count { after = (needsEscape[next] ? "\\" : "") + String(chars[next]) }
+        let runs = markdownInlineRuns(String(out.suffix(3)) + text + after)
+        let linked = runs.filter { $0.link != nil }
+        return linked.count == 1 && linked[0].text == text && linked[0].link == link
+            && !runs.contains { $0.bold || $0.italic || $0.strikethrough || $0.code }
     }
 
     private mutating func writeText(_ range: Range<Int>) {
