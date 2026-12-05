@@ -151,10 +151,10 @@ private let awkward = "---\r\n# a comment\r\ntitle:   Spaced   out  \r\nmeta:\r\
 }
 
 @Test func aHeaderWithNestedMapsCommentsAndBlankLinesIsStillAHeader() {
-    let source = "---\ntitle: x\n\nmeta:\n  a: 1\n# note\nitems:\n# between\n\n- {a: 1}\n- b\n---\nbody"
+    let source = "---\ntitle: x\n\nmeta:\n  a: 1\n# note\ndeclined:\n- {x: 1}\nitems:\n# between\n\n- {a: 1}\n- b\n---\nbody"
     let split = FrontMatter.split(bytes(source))
-    #expect(split.frontMatter?.keys == ["title"])  // `items:` is declined, its `{a: 1}` item stays text
+    #expect(split.frontMatter?.keys == ["title", "items"])  // `declined:` and its item stay text; the parser stops `items:` at the comment
     #expect(split.bodyStart == source.utf8.count - 4)
     let written = text(split.frontMatter?.bytes(lineEnding: .lf) ?? [])
-    #expect(written == "---\ntitle: x\n\nmeta:\n  a: 1\n# note\nitems:\n# between\n\n- {a: 1}\n- b\n---\n")
+    #expect(written == "---\ntitle: x\n\nmeta:\n  a: 1\n# note\ndeclined:\n- {x: 1}\nitems:\n# between\n\n- {a: 1}\n- b\n---\n")
 }
