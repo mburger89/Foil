@@ -85,15 +85,18 @@ private struct PageBlockReader {
         return Block(kind: .raw, text: InlineText(String(bytes: bytes[range.lowerBound..<end], encoding: .utf8) ?? ""))
     }
 
-    /// A list whose every item is one paragraph, optionally followed by one list that itself qualifies.
+    /// A list whose every item is one paragraph, or empty, optionally followed by one list that itself qualifies
+    /// (an empty item may hold just that nested list).
     private static func qualifies(_ list: MarkdownSourceNode) -> Bool {
         list.children.allSatisfy { item in
-            guard case .listItem = item.kind, let first = item.children.first, case .paragraph = first.kind else { return false }
-            switch item.children.count {
-            case 1: return true
-            case 2:
-                guard case .list = item.children[1].kind else { return false }
-                return qualifies(item.children[1])
+            guard case .listItem = item.kind else { return false }
+            var rest = item.children[...]
+            if let first = rest.first, case .paragraph = first.kind { rest = rest.dropFirst() }
+            switch rest.count {
+            case 0: return true
+            case 1:
+                guard case .list = rest[rest.startIndex].kind else { return false }
+                return qualifies(rest[rest.startIndex])
             default: return false
             }
         }
@@ -103,9 +106,15 @@ private struct PageBlockReader {
         guard case .list(let ordered, _, _) = list.kind else { return [] }
         var blocks: [Block] = []
         for item in list.children {
-            guard case .listItem(let task) = item.kind, case .paragraph(let text) = item.children[0].kind else { continue }
+            guard case .listItem(let task) = item.kind else { continue }
+            var text = ""
+            var rest = item.children[...]
+            if let first = rest.first, case .paragraph(let paragraph) = first.kind {
+                text = paragraph
+                rest = rest.dropFirst()
+            }
             let kind: BlockKind = task.map { .todo(checked: $0) } ?? (ordered ? .numbered : .bullet)
-            let nested = item.children.count > 1 ? item.children[1] : nil
+            let nested = rest.first
             // The item's own lines end where its nested list starts.
             let end = base + (nested?.range.lowerBound ?? item.range.upperBound)
             let range = base + item.range.lowerBound..<max(end, base + item.range.lowerBound)
@@ -129,13 +138,24 @@ private struct PageBlockReader {
         if line.first == "<" {
             guard let next = line.dropFirst().first else { return false }
             if next == "/" || next == "!" || next == "?" { return true }
-            if next.isASCII && next.isLetter { return true }
-            return false
+            return next.isASCII && next.isLetter && !startsWithAutolink(line)
         }
         if line.first == "[", let close = line.firstIndex(of: "]"), line[line.index(after: close)...].first == ":" {
             return line.index(after: line.startIndex) < close
         }
         return false
+    }
+
+    /// `<scheme:...>` or `<user@host>`: an autolink, which is inline text, not an HTML block.
+    private static func startsWithAutolink(_ line: Substring) -> Bool {
+        guard let close = line.firstIndex(of: ">") else { return false }
+        let inside = line[line.index(after: line.startIndex)..<close]
+        if inside.contains(where: { $0 == " " || $0 == "\t" || $0 == "<" }) { return false }
+        if inside.contains("@") { return true }
+        guard let colon = inside.firstIndex(of: ":") else { return false }
+        let scheme = inside[..<colon]
+        guard (2...32).contains(scheme.count), let head = scheme.first, head.isASCII, head.isLetter else { return false }
+        return scheme.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "+" || $0 == "." || $0 == "-") }
     }
 
     /// `![alt](path)` and nothing else.

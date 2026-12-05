@@ -197,3 +197,32 @@ private let tileDocuments: [String] = [
     #expect(Page().blocks.isEmpty)
     #expect(Page().frontMatter.isEmpty)
 }
+
+@Test func anEmptyListItemIsAnEmptyBlock() {
+    func check(_ source: String, kinds: [BlockKind], texts: [String], childKinds: [[BlockKind]]) {
+        let page = read(source)
+        #expect(page.blocks.map(\.kind) == kinds, "\(source.debugDescription)")
+        #expect(page.blocks.map(\.text.string) == texts, "\(source.debugDescription)")
+        #expect(page.blocks.map { $0.children.map(\.kind) } == childKinds, "\(source.debugDescription)")
+        #expect(tiled(page) == Array(source.utf8), "\(source.debugDescription)")
+    }
+    check("-\n", kinds: [.bullet], texts: [""], childKinds: [[]])
+    check("- a\n-\n- b\n", kinds: [.bullet, .bullet, .bullet], texts: ["a", "", "b"], childKinds: [[], [], []])
+    check("1.\n", kinds: [.numbered], texts: [""], childKinds: [[]])
+    check("-\n  - child\n", kinds: [.bullet], texts: [""], childKinds: [[.bullet]])
+    let parent = read("-\n  - child\n").blocks[0]
+    #expect(parent.source == 0..<2)
+    #expect(parent.children[0].text.string == "child")
+    #expect(read("-").blocks.map(\.kind) == [.bullet])
+}
+
+@Test func anAutolinkAtTheStartIsAParagraph() {
+    let site = read("<https://example.com> is a site\n").blocks
+    #expect(site.map(\.kind) == [.paragraph])
+    #expect(site[0].text.runs.first?.link != nil)
+    let mail = read("<me@example.com> wrote\n").blocks
+    #expect(mail.map(\.kind) == [.paragraph])
+    #expect(mail[0].text.runs.first?.link != nil)
+    #expect(read("<div>x</div>\n").blocks.map(\.kind) == [.raw])
+    #expect(read("<span class=\"a\">\n").blocks.map(\.kind) == [.raw])
+}
