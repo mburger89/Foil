@@ -71,9 +71,7 @@ public struct FrontMatter: Hashable, Sendable {
         var header = FrontMatter()
         header.fences = (Array(bytes[first.range]), Array(bytes[lines[closeIndex].range]))
         header.entries = parse(lines[1..<closeIndex], in: bytes)
-        for entry in header.entries where entry.key == nil {
-            guard let text = String(bytes: entry.original, encoding: .utf8), headerShaped(text) else { return (nil, 0) }
-        }
+        guard headerShaped(lines[1..<closeIndex].map(\.text)) else { return (nil, 0) }
         return (header, lines[closeIndex].range.upperBound)
     }
 
@@ -156,23 +154,38 @@ extension FrontMatter {
 
     private static func isBlank(_ text: ArraySlice<UInt8>) -> Bool { text.allSatisfy { $0 == 32 || $0 == 9 } }
 
-    /// Whether a line the parser did not claim can sit in a header: blank, a comment, indented, an item line, or a
-    /// `key:` line the parser declined (nested map, block scalar, anchor).
-    private static func headerShaped(_ line: String) -> Bool {
-        let text = line.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
-        guard let first = text.first else { return true }
-        if first == " " || first == "\t" || first == "#" { return true }
-        if text == "-" || text.hasPrefix("- ") { return true }
-        guard first != "[" else { return false }
+    /// Whether the lines between the fences can all be header: blank, a comment, indented, a `key:` line (including ones the
+    /// parser declines: nested map, block scalar, anchor), or a `- ` item line that follows a `key:` with no value or another
+    /// such item, blank lines and comments not breaking the chain. Anything else is body text between two dividers.
+    private static func headerShaped(_ lines: [ArraySlice<UInt8>]) -> Bool {
+        var itemsAllowed = false
+        for line in lines {
+            guard let text = String(bytes: line, encoding: .utf8) else { return false }
+            guard let first = text.first else { continue }
+            if first == " " || first == "\t" || first == "#" || first == "\r" { continue }
+            if text == "-" || text.hasPrefix("- ") || text.hasPrefix("-\r") {
+                guard itemsAllowed else { return false }
+                continue
+            }
+            guard first != "[", let rest = valueAfterColon(text) else { return false }
+            itemsAllowed = rest.isEmpty || rest.hasPrefix("#")
+        }
+        return true
+    }
+
+    /// The trimmed text after the first colon that ends a key, or nil when the line has none.
+    private static func valueAfterColon(_ text: String) -> String? {
         var index = text.startIndex
         while index < text.endIndex {
             if text[index] == ":" {
                 let after = text.index(after: index)
-                if after == text.endIndex || text[after] == " " || text[after] == "\t" { return true }
+                if after == text.endIndex || text[after] == " " || text[after] == "\t" {
+                    return String(text[after...]).trimmingCharacters(in: .whitespaces)
+                }
             }
             index = text.index(after: index)
         }
-        return false
+        return nil
     }
 
     private static func isFence(_ text: ArraySlice<UInt8>, closing: Bool) -> Bool {

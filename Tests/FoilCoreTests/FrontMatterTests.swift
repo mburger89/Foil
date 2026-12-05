@@ -142,7 +142,8 @@ private let awkward = "---\r\n# a comment\r\ntitle:   Spaced   out  \r\nmeta:\r\
 }
 
 @Test func aDividerAtTheTopWithALaterDividerIsBody() {
-    for source in ["---\n\nIntro\n\n---\n# H\n", "---\nSome text\n---\n", "---\n\ntitle: x\n---\n"] {
+    for source in ["---\n\nIntro\n\n---\n# H\n", "---\nSome text\n---\n", "---\n\ntitle: x\n---\n",
+                   "---\n- one\n- two\n---\nbody\n"] {
         let split = FrontMatter.split(bytes(source))
         #expect(split.frontMatter == nil, "\(source.debugDescription)")
         #expect(split.bodyStart == 0)
@@ -150,9 +151,10 @@ private let awkward = "---\r\n# a comment\r\ntitle:   Spaced   out  \r\nmeta:\r\
 }
 
 @Test func aHeaderWithNestedMapsCommentsAndBlankLinesIsStillAHeader() {
-    let source = "---\ntitle: x\n\nmeta:\n  a: 1\n# note\n---\nbody"
+    let source = "---\ntitle: x\n\nmeta:\n  a: 1\n# note\nitems:\n# between\n\n- {a: 1}\n- b\n---\nbody"
     let split = FrontMatter.split(bytes(source))
-    #expect(split.frontMatter != nil)
+    #expect(split.frontMatter?.keys == ["title"])  // `items:` is declined, its `{a: 1}` item stays text
     #expect(split.bodyStart == source.utf8.count - 4)
-    #expect(text(split.frontMatter?.bytes(lineEnding: .lf) ?? []) == "---\ntitle: x\n\nmeta:\n  a: 1\n# note\n---\n")
+    let written = text(split.frontMatter?.bytes(lineEnding: .lf) ?? [])
+    #expect(written == "---\ntitle: x\n\nmeta:\n  a: 1\n# note\nitems:\n# between\n\n- {a: 1}\n- b\n---\n")
 }
