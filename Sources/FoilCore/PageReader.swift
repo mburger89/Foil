@@ -6,16 +6,27 @@ private let utf8ByteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
 extension Page {
     /// Reads `bytes`, which are valid UTF-8.
     init(bytes: [UInt8]) {
+        var touched = 0
+        self.init(bytes: bytes, touched: &touched)
+    }
+
+    /// Reads `bytes`, adding to `touched` the bytes each of Foil's own passes over them or over the parser's text
+    /// handles: the copy handed to the front matter, the body's UTF-8 decoding, each node's text, each gap and source
+    /// range, a raw block's slice and the line-ending scan. A test pins that the sum grows linearly with the input.
+    init(bytes: [UInt8], touched: inout Int) {
         var start = 0
         let hasMark = bytes.starts(with: utf8ByteOrderMark)
         if hasMark { start = utf8ByteOrderMark.count }
         // `FrontMatter.split` refuses a leading mark, so it sees the bytes after it.
+        touched += bytes.count - start
         let split = FrontMatter.split(Array(bytes[start...]))
         let header = split.frontMatter
         let bodyStart = start + (header == nil ? 0 : split.bodyStart)
 
         var reader = PageBlockReader(bytes: bytes, base: bodyStart, cursor: header == nil ? 0 : bodyStart)
+        touched += bytes.count - bodyStart
         let blocks = reader.blocks(from: MarkdownDocument.sourceTree(parsing: String(bytes: bytes[bodyStart...], encoding: .utf8) ?? ""))
+        touched += reader.touched
 
         self.frontMatter = header ?? FrontMatter()
         self.blocks = blocks
@@ -24,6 +35,7 @@ extension Page {
         self.headerRange = header == nil ? 0..<0 : start..<bodyStart
         self.tail = reader.cursor..<bytes.count
         self.lineEnding = Page.firstLineEnding(in: bytes)
+        touched += (bytes.firstIndex(of: 10) ?? bytes.count) + 1
     }
 
     private static func firstLineEnding(in bytes: [UInt8]) -> LineEnding {
@@ -39,6 +51,8 @@ private struct PageBlockReader {
     let base: Int
     /// The end of the previous node in `bytes`.
     var cursor: Int
+    /// Bytes this reader's passes handled, for `Page.init(bytes:touched:)`.
+    var touched = 0
 
     mutating func blocks(from nodes: [MarkdownSourceNode]) -> [Block] {
         nodes.flatMap { block(from: $0) }
@@ -59,6 +73,7 @@ private struct PageBlockReader {
         case .table:
             return [place(raw(range), range)]
         case .blockQuote:
+            if node.children.isEmpty { return [place(Block(kind: .quote), range)] }
             if node.children.count == 1, case .paragraph(let text) = node.children[0].kind {
                 return [place(Block(kind: .quote, text: InlineText(markdownRuns: markdownInlineRuns(text))), range)]
             }
@@ -72,32 +87,31 @@ private struct PageBlockReader {
 
     private mutating func place(_ block: Block, _ range: Range<Int>) -> Block {
         var block = block
+        touched += range.count + block.text.string.utf8.count + range.lowerBound - cursor
         block.gapBefore = cursor..<range.lowerBound
         block.source = range
         cursor = range.upperBound
         return block
     }
 
-    private func raw(_ range: Range<Int>) -> Block {
+    private mutating func raw(_ range: Range<Int>) -> Block {
+        touched += range.count
         var end = range.upperBound
         if end > range.lowerBound, bytes[end - 1] == 10 { end -= 1 }
         if end > range.lowerBound, bytes[end - 1] == 13 { end -= 1 }
         return Block(kind: .raw, text: InlineText(String(bytes: bytes[range.lowerBound..<end], encoding: .utf8) ?? ""))
     }
 
-    /// A list whose every item is one paragraph, or empty, optionally followed by one list that itself qualifies
-    /// (an empty item may hold just that nested list).
+    /// A list whose every item is one paragraph, or empty, optionally followed by one or more lists that each
+    /// qualify (an empty item may hold just such lists).
     private static func qualifies(_ list: MarkdownSourceNode) -> Bool {
         list.children.allSatisfy { item in
             guard case .listItem = item.kind else { return false }
             var rest = item.children[...]
             if let first = rest.first, case .paragraph = first.kind { rest = rest.dropFirst() }
-            switch rest.count {
-            case 0: return true
-            case 1:
-                guard case .list = rest[rest.startIndex].kind else { return false }
-                return qualifies(rest[rest.startIndex])
-            default: return false
+            return rest.allSatisfy { node in
+                guard case .list = node.kind else { return false }
+                return qualifies(node)
             }
         }
     }
@@ -114,18 +128,18 @@ private struct PageBlockReader {
                 rest = rest.dropFirst()
             }
             let kind: BlockKind = task.map { .todo(checked: $0) } ?? (ordered ? .numbered : .bullet)
-            let nested = rest.first
-            // The item's own lines end where its nested list starts.
-            let end = base + (nested?.range.lowerBound ?? item.range.upperBound)
+            // The item's own lines end where its first nested list starts.
+            let end = base + (rest.first?.range.lowerBound ?? item.range.upperBound)
             let range = base + item.range.lowerBound..<max(end, base + item.range.lowerBound)
             var block = place(Block(kind: kind, text: InlineText(markdownRuns: markdownInlineRuns(text))), range)
-            if let nested { block.children = items(of: nested) }
+            block.children = rest.flatMap { items(of: $0) }
             blocks.append(block)
         }
         return blocks
     }
 
-    private func classifyParagraph(_ text: String, source range: Range<Int>) -> Block {
+    private mutating func classifyParagraph(_ text: String, source range: Range<Int>) -> Block {
+        touched += text.utf8.count
         if Self.isRawParagraph(text) { return raw(range) }
         if let image = Self.image(in: text) { return Block(kind: .image(alt: image.alt, path: image.path)) }
         return Block(kind: .paragraph, text: InlineText(markdownRuns: markdownInlineRuns(text)))

@@ -84,7 +84,7 @@ private func randomText(_ generator: inout SeededGenerator, alphabet: [Character
     #expect(InlineText("abcd", runs: [run(0, 2, [bold, italic]), run(2, 4, bold)]).markdown() == "***ab*cd**")
     #expect(InlineText("abcd", runs: [run(0, 2, [], link: "g.md"), run(2, 4, bold, link: "g.md")]).markdown() == "[ab](g.md)**[cd](g.md)**")
     // Whitespace at a delimiter's edge moves outside it.
-    #expect(InlineText(" a ", runs: [run(0, 3, bold)]).markdown() == " **a** ")
+    #expect(InlineText(" a ", runs: [run(0, 3, bold)]).markdown() == "&#32;**a** ")  // leading whitespace is a character reference
 }
 
 @Test func specialCharactersAreEscaped() {
@@ -258,7 +258,7 @@ private func isReadable(_ text: InlineText) -> Bool {
 @Test func whitespaceAtAStyledEdgeIsWrittenOutsideTheDelimiters() {
     // `** b**` is not bold, so the space cannot keep the style: the word does, the space is plain.
     let spaced = InlineText(" b ", runs: [run(0, 3, bold)])
-    #expect(spaced.markdown() == " **b** ")
+    #expect(spaced.markdown() == "&#32;**b** ")
     #expect(readBack(spaced) == InlineText(" b ", runs: [run(1, 2, bold)]))
     // Whitespace inside a stretch keeps its style, at any depth.
     let inner = InlineText("a b", runs: [run(0, 3, [bold, italic])])
@@ -291,5 +291,32 @@ private func isReadable(_ text: InlineText) -> Bool {
         withKnownIssue("\(name): \(value.string.debugDescription) -> \(value.markdown().debugDescription)") {
             #expect(readBack(value) == value)
         }
+    }
+}
+
+@Test func blankLinesAndLeadingWhitespaceInTextRoundTrip() {
+    let cases: [(String, String)] = [
+        ("a\n\nb", "a&#10;\nb"),
+        ("a\n\n\nb", "a&#10;&#10;\nb"),
+        ("\ta", "&#9;a"),
+        ("  a", "&#32;&#32;a"),
+        ("a\n\tb\n c", "a\n&#9;b\n&#32;c"),
+        ("\nab", "&#10;ab"),
+        ("a b\nc d", "a b\nc d")
+    ]
+    for (text, written) in cases {
+        let value = InlineText(text)
+        #expect(value.markdown() == written, "\(text.debugDescription)")
+        #expect(readBack(value) == value, "\(written.debugDescription)")
+    }
+    // Styled and linked text too.
+    let styled = InlineText("a\n\n b", runs: [run(0, 1, bold), run(4, 5, italic, link: "g.md")])
+    #expect(readBack(styled) == styled, "\(styled.markdown().debugDescription)")
+    // Through a page: the block stays one block, in every text kind.
+    for source in ["x", "- x", "> x", "1. x"] {
+        var page = Page(markdown: source + "\n")
+        page.blocks[0].text = InlineText("one\n\n\ttwo\n  three")
+        page.blocks[0].source = nil
+        #expect(Page(markdown: page.markdown()).blocks == page.blocks, "\(page.markdown().debugDescription)")
     }
 }

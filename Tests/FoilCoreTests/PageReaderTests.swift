@@ -6,7 +6,7 @@ private func read(_ markdown: String) -> Page { Page(markdown: markdown) }
 
 /// The input rebuilt from what the page kept: the byte order mark, the front matter, then each gap and source in
 /// document order, then the tail.
-private func tiled(_ page: Page) -> [UInt8] {
+func tiled(_ page: Page) -> [UInt8] {
     var out: [UInt8] = page.byteOrderMark ? [0xEF, 0xBB, 0xBF] : []
     out += page.original[page.headerRange]
     for (block, _) in page.flattened {
