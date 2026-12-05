@@ -6,16 +6,27 @@ private let utf8ByteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
 extension Page {
     /// Reads `bytes`, which are valid UTF-8.
     init(bytes: [UInt8]) {
+        var touched = 0
+        self.init(bytes: bytes, touched: &touched)
+    }
+
+    /// Reads `bytes`, adding to `touched` the bytes each of Foil's own passes over them or over the parser's text
+    /// handles: the copy handed to the front matter, the body's UTF-8 decoding, each node's text, each gap and source
+    /// range, a raw block's slice and the line-ending scan. A test pins that the sum grows linearly with the input.
+    init(bytes: [UInt8], touched: inout Int) {
         var start = 0
         let hasMark = bytes.starts(with: utf8ByteOrderMark)
         if hasMark { start = utf8ByteOrderMark.count }
         // `FrontMatter.split` refuses a leading mark, so it sees the bytes after it.
+        touched += bytes.count - start
         let split = FrontMatter.split(Array(bytes[start...]))
         let header = split.frontMatter
         let bodyStart = start + (header == nil ? 0 : split.bodyStart)
 
         var reader = PageBlockReader(bytes: bytes, base: bodyStart, cursor: header == nil ? 0 : bodyStart)
+        touched += bytes.count - bodyStart
         let blocks = reader.blocks(from: MarkdownDocument.sourceTree(parsing: String(bytes: bytes[bodyStart...], encoding: .utf8) ?? ""))
+        touched += reader.touched
 
         self.frontMatter = header ?? FrontMatter()
         self.blocks = blocks
@@ -24,6 +35,7 @@ extension Page {
         self.headerRange = header == nil ? 0..<0 : start..<bodyStart
         self.tail = reader.cursor..<bytes.count
         self.lineEnding = Page.firstLineEnding(in: bytes)
+        touched += (bytes.firstIndex(of: 10) ?? bytes.count) + 1
     }
 
     private static func firstLineEnding(in bytes: [UInt8]) -> LineEnding {
@@ -39,6 +51,8 @@ private struct PageBlockReader {
     let base: Int
     /// The end of the previous node in `bytes`.
     var cursor: Int
+    /// Bytes this reader's passes handled, for `Page.init(bytes:touched:)`.
+    var touched = 0
 
     mutating func blocks(from nodes: [MarkdownSourceNode]) -> [Block] {
         nodes.flatMap { block(from: $0) }
@@ -72,13 +86,15 @@ private struct PageBlockReader {
 
     private mutating func place(_ block: Block, _ range: Range<Int>) -> Block {
         var block = block
+        touched += range.count + block.text.string.utf8.count + range.lowerBound - cursor
         block.gapBefore = cursor..<range.lowerBound
         block.source = range
         cursor = range.upperBound
         return block
     }
 
-    private func raw(_ range: Range<Int>) -> Block {
+    private mutating func raw(_ range: Range<Int>) -> Block {
+        touched += range.count
         var end = range.upperBound
         if end > range.lowerBound, bytes[end - 1] == 10 { end -= 1 }
         if end > range.lowerBound, bytes[end - 1] == 13 { end -= 1 }
@@ -125,7 +141,8 @@ private struct PageBlockReader {
         return blocks
     }
 
-    private func classifyParagraph(_ text: String, source range: Range<Int>) -> Block {
+    private mutating func classifyParagraph(_ text: String, source range: Range<Int>) -> Block {
+        touched += text.utf8.count
         if Self.isRawParagraph(text) { return raw(range) }
         if let image = Self.image(in: text) { return Block(kind: .image(alt: image.alt, path: image.path)) }
         return Block(kind: .paragraph, text: InlineText(markdownRuns: markdownInlineRuns(text)))
