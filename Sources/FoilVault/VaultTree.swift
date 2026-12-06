@@ -56,6 +56,7 @@ public enum VaultScanner {
     private struct Entry {
         let name: String
         let key: String
+        let sortKey: [UInt32]
     }
 
     private static func scan(directory: URL, prefix: String) throws -> [VaultItem] {
@@ -72,12 +73,14 @@ public enum VaultScanner {
                 // Never follow a link to a folder: it could point back up the tree. A link to a file is a page.
                 if isLinkToFolderOrNothing(url) { continue }
             } else if values.isDirectory == true {
-                if isListed(name: name, isDirectory: true) { folders.append(Entry(name: name, key: PageName.key(name))) }
+                if isListed(name: name, isDirectory: true) {
+                    folders.append(Entry(name: name, key: PageName.key(name), sortKey: sortKey(name)))
+                }
                 continue
             }
             if isListed(name: name, isDirectory: false) {
                 let title = String(name.dropLast(3))
-                pages.append(Entry(name: name, key: PageName.key(title)))
+                pages.append(Entry(name: name, key: PageName.key(title), sortKey: sortKey(name)))
             }
         }
         pages.sort(by: ordered)
@@ -103,10 +106,12 @@ public enum VaultScanner {
                 path: prefix + folder.name, title: folder.name.precomposedStringWithCanonicalMapping,
                 kind: .folder, children: children))
         }
-        return items.sorted { lhs, rhs in
-            let order = lhs.title.compare(rhs.title, options: [.caseInsensitive, .numeric])
-            return order == .orderedSame ? lhs.path < rhs.path : order == .orderedAscending
-        }
+        // One key per item, made once: a `compare` per comparison costs over a second at 10,000 names.
+        let keyed = items.map { (item: $0, key: sortKey($0.title)) }
+        return keyed.sorted { lhs, rhs in
+            let order = compare(lhs.key, rhs.key)
+            return order == 0 ? lhs.item.path < rhs.item.path : order < 0
+        }.map(\.item)
     }
 
     /// A leading `.` covers `.git`, `.trash` and iCloud's `.Name.md.icloud` placeholders.
@@ -128,7 +133,52 @@ public enum VaultScanner {
     }
 
     private static func ordered(_ lhs: Entry, _ rhs: Entry) -> Bool {
-        let order = lhs.name.compare(rhs.name, options: [.caseInsensitive, .numeric])
-        return order == .orderedSame ? lhs.name < rhs.name : order == .orderedAscending
+        let order = compare(lhs.sortKey, rhs.sortKey)
+        return order == 0 ? lhs.name < rhs.name : order < 0
+    }
+
+    /// The sort key of a name: its case-folded scalars, precomposed (NFC) on Apple platforms and decomposed (NFD) elsewhere.
+    /// Compared with `compare(_:_:)` it gives the order of `String.compare(_:options: [.caseInsensitive, .numeric])` on the
+    /// same platform (Apple's Foundation orders an accented letter after "z", swift-corelibs-foundation beside its base
+    /// letter) without paying for Foundation's comparison at every step of a sort.
+    static func sortKey(_ name: String) -> [UInt32] {
+        let folded = name.folding(options: .caseInsensitive, locale: nil)
+        #if canImport(Darwin)
+        return folded.precomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+        #else
+        return folded.decomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+        #endif
+    }
+
+    /// Scalar by scalar, except that a run of digits meets a run of digits as a number (leading zeros dropped, then the
+    /// shorter run is the smaller, then the digits): "Note 2" sorts before "Note 10". Negative, zero or positive.
+    static func compare(_ lhs: [UInt32], _ rhs: [UInt32]) -> Int {
+        func isDigit(_ scalar: UInt32) -> Bool { scalar >= 48 && scalar <= 57 }
+        var i = 0
+        var j = 0
+        while i < lhs.count, j < rhs.count {
+            if isDigit(lhs[i]), isDigit(rhs[j]) {
+                var iEnd = i
+                while iEnd < lhs.count, isDigit(lhs[iEnd]) { iEnd += 1 }
+                var jEnd = j
+                while jEnd < rhs.count, isDigit(rhs[jEnd]) { jEnd += 1 }
+                var iStart = i
+                while iStart < iEnd - 1, lhs[iStart] == 48 { iStart += 1 }
+                var jStart = j
+                while jStart < jEnd - 1, rhs[jStart] == 48 { jStart += 1 }
+                if iEnd - iStart != jEnd - jStart { return iEnd - iStart < jEnd - jStart ? -1 : 1 }
+                for offset in 0..<(iEnd - iStart) where lhs[iStart + offset] != rhs[jStart + offset] {
+                    return lhs[iStart + offset] < rhs[jStart + offset] ? -1 : 1
+                }
+                i = iEnd
+                j = jEnd
+            } else {
+                if lhs[i] != rhs[j] { return lhs[i] < rhs[j] ? -1 : 1 }
+                i += 1
+                j += 1
+            }
+        }
+        if i < lhs.count { return 1 }
+        return j < rhs.count ? -1 : 0
     }
 }
