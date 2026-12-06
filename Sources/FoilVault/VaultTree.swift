@@ -23,6 +23,12 @@ public struct VaultItem: Hashable, Sendable, Identifiable {
 
 public enum VaultError: Error, Equatable {
     case notADirectory(URL)
+    /// The title cannot be a file name (see `PageName.problem(with:)`).
+    case invalidName(PageNameProblem)
+    /// No page or folder at this vault-relative path.
+    case notFound(String)
+    /// A move would put a page inside its own folder, or inside a descendant of it.
+    case intoOwnSubtree
 }
 
 /// A folder of pages.
