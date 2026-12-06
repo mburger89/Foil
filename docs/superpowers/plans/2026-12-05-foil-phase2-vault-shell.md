@@ -400,7 +400,7 @@ The coordinator shows the user mockups of the vault window before any shell code
 - the conflict notice;
 - the welcome window shown with no vault open.
 
-Each comes in light and dark. The user picks a direction or changes it. The approved mockup is saved as `docs/design/2026-12-shell-mockup.html` and its decisions as a short list in `docs/design/2026-12-shell-look.md`. Tasks 9 to 12 build to that list.
+Each comes in light and dark. The user picks a direction or changes it. The approved mockup is saved as `docs/design/foil-shell.sketch` (with PNG exports) and its decisions as a short list in `docs/design/2026-12-shell-look.md`. Tasks 9 to 12 build to that list.
 
 ---
 
