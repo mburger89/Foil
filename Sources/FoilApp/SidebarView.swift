@@ -13,16 +13,28 @@ struct SidebarView: Component {
         VStack(alignment: .leading, spacing: Pixels(0)) {
             Spacer().frame(height: titleBarInsets.top)
             VaultSwitcher(name: model.name) { choosingVault = true }
-            // Search, Quick open and New page arrive with Tasks 10 and 11; they are drawn and do nothing yet.
-            QuickAction(symbol: "magnifyingglass", title: "Search", shortcut: nil)
-            QuickAction(symbol: "doc.text", title: "Quick open", shortcut: "\u{2318}P")
-            QuickAction(symbol: "plus", title: "New page", shortcut: nil)
-            SectionHeader(title: "Favourites")
-            Placeholder(text: "None yet")
-            SectionHeader(title: "Recents")
-            Placeholder(text: "None yet")
-            SectionHeader(title: "Pages")
-            PageTree(model: model)
+            if model.finder.isSearchShown {
+                SearchPane(finder: model.finder)
+            } else {
+                Button { model.finder.showSearch() } label: {
+                    QuickAction(symbol: "magnifyingglass", title: "Search", shortcut: nil)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Search")
+                Button { model.finder.showQuickOpen() } label: {
+                    QuickAction(symbol: "doc.text", title: "Quick open", shortcut: "\u{2318}P")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quick open")
+                // New page arrives with Task 10; it is drawn and does nothing yet.
+                QuickAction(symbol: "plus", title: "New page", shortcut: nil)
+                SectionHeader(title: "Favourites")
+                Placeholder(text: "None yet")
+                SectionHeader(title: "Recents")
+                Placeholder(text: "None yet")
+                SectionHeader(title: "Pages")
+                PageTree(model: model)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.sidebar)

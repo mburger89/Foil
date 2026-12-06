@@ -22,7 +22,8 @@ import MetalUITesting
         #expect(!window.texts.contains("Foil"), "the child page waits behind its parent: \(window.texts)")
         #expect(!window.texts.contains { $0.contains("hidden") })
         #expect(window.shows("Select a page"), "no page is open yet")
-        #expect(window.shows("Quick open") && window.shows("Pages"), "the sidebar's chrome is drawn")
+        #expect(window.shows("Pages"), "the sidebar's chrome is drawn")
+        #expect((try? window.element(label: "Quick open")) != nil, "the quick action is a button")
     }
 
     @Test func selectingAPageShowsItsBody() throws {

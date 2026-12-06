@@ -15,6 +15,9 @@ struct VaultWindowRoot: Component {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.editor)
+        .overlay {
+            if model.finder.isQuickOpenShown { QuickOpenOverlay(model: model) }
+        }
         .onDisappear { app?.vaultClosed(model) ?? model.close() }
     }
 }
