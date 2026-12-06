@@ -45,7 +45,9 @@ public enum FoilApp {
         }
         model.openWelcomeWindow = {
             guard welcome == nil else { return }
-            welcome = try? app.openWindow(title: "Foil", size: welcomeSize, windowStyle: .hiddenTitleBar) { welcomeWindowContent(model: model) }
+            welcome = try? app.openWindow(title: "Foil", size: welcomeSize, windowStyle: .hiddenTitleBar) {
+                welcomeWindowContent(model: model)
+            }
         }
         model.closeWelcomeWindow = {
             welcome?.close()

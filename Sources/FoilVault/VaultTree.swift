@@ -73,7 +73,9 @@ public enum VaultScanner {
                 // Never follow a link to a folder: it could point back up the tree. A link to a file is a page.
                 if isLinkToFolderOrNothing(url) { continue }
             } else if values.isDirectory == true {
-                if isListed(name: name, isDirectory: true) { folders.append(Entry(name: name, key: PageName.key(name), sortKey: sortKey(name))) }
+                if isListed(name: name, isDirectory: true) {
+                    folders.append(Entry(name: name, key: PageName.key(name), sortKey: sortKey(name)))
+                }
                 continue
             }
             if isListed(name: name, isDirectory: false) {

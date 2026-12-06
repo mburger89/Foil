@@ -130,7 +130,8 @@ private func paths(_ items: [VaultItem]) -> [String] {
             let expected = left.compare(right, options: [.caseInsensitive, .numeric])
             let order = VaultScanner.compare(leftKey, VaultScanner.sortKey(right))
             let got: ComparisonResult = order < 0 ? .orderedAscending : order == 0 ? .orderedSame : .orderedDescending
-            #expect(got == expected, "\(left.debugDescription) against \(right.debugDescription): key \(got.rawValue), compare \(expected.rawValue)")
+            #expect(got == expected,
+                    "\(left.debugDescription) against \(right.debugDescription): key \(got.rawValue), compare \(expected.rawValue)")
         }
     }
 
