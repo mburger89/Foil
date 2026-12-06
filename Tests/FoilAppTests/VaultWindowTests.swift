@@ -81,7 +81,7 @@ import MetalUITesting
         #expect(try window.element(identifier: "editor").value == "beta")
     }
 
-    @Test func anOutsideEditShowsInTheOpenPage() throws {
+    @Test func anOutsideEditShowsInTheOpenPage() async throws {
         let temp = try TempVault()
         try temp.file("Alpha.md", "before")
         let m = try model(temp)
@@ -91,12 +91,14 @@ import MetalUITesting
 
         try temp.file("Alpha.md", "changed elsewhere")
         m.handleChanges(["Alpha.md"])
+        // The watcher's event is not input: a model write outside input is drawn by `runUntilIdle` on every platform.
+        try await window.runUntilIdle()
         settle(window)
         #expect(try window.element(identifier: "editor").value == "changed elsewhere")
         #expect(m.notice == nil, "a page with no edits reloads in place, silently")
     }
 
-    @Test func aConflictShowsANotice() throws {
+    @Test func aConflictShowsANotice() async throws {
         let temp = try TempVault()
         try temp.file("Alpha.md", "start")
         let m = try model(temp)
@@ -109,6 +111,8 @@ import MetalUITesting
 
         try temp.file("Alpha.md", "theirs")
         m.handleChanges(["Alpha.md"])
+        // The watcher's event is not input: a model write outside input is drawn by `runUntilIdle` on every platform.
+        try await window.runUntilIdle()
         settle(window)
 
         guard case .conflict(let copy) = m.notice else {
