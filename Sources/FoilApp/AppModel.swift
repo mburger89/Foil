@@ -58,7 +58,8 @@ public final class AppModel {
         let root = url.standardizedFileURL
         if let open = vaults.first(where: { $0.vault.root.standardizedFileURL.path == root.path }) { return open }
         let vault = try Vault(root: root)
-        let model = VaultModel(vault: vault, clock: clock, index: makeIndex(vault), scan: .background)
+        let model = VaultModel(
+            vault: vault, clock: clock, index: makeIndex(vault), scan: .background, dataDirectory: vaultStateDirectory(for: vault))
         model.start()
         vaults.append(model)
         remember(root.path)
@@ -105,6 +106,13 @@ public final class AppModel {
         recents.removeAll { $0.path == path }
         recents.insert(RecentVault(path: path), at: 0)
         if recents.count > Self.recentLimit { recents.removeLast(recents.count - Self.recentLimit) }
+    }
+
+    /// Where one vault's favourites, recents and last open page live: its folder name under `Vaults/` in the data folder,
+    /// the one `FoilPaths.vaultDataDirectory` names, so the index and the state sit together.
+    func vaultStateDirectory(for vault: Vault) -> URL {
+        dataDirectory.appendingPathComponent("Vaults", isDirectory: true)
+            .appendingPathComponent(FoilPaths.vaultDataDirectory(for: vault).lastPathComponent, isDirectory: true)
     }
 
     // MARK: The state file

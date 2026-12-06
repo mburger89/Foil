@@ -83,8 +83,21 @@ final class TempVault {
 }
 
 /// A vault model over `temp` with a manual clock and no watcher: a test delivers the watcher's events itself.
-@MainActor func model(_ temp: TempVault, clock: ManualClock = ManualClock(), index: VaultIndex? = nil) throws -> VaultModel {
-    VaultModel(vault: try temp.vault(), clock: clock, index: index)
+/// `dataDirectory` is where the favourites and recents are kept; `nil` keeps none. A delete never reaches the user's real
+/// Trash: it removes the page and its folder, which `FoilVaultTests` covers for the real thing.
+@MainActor func model(
+    _ temp: TempVault, clock: ManualClock = ManualClock(), index: VaultIndex? = nil, dataDirectory: URL? = nil
+) throws -> VaultModel {
+    VaultModel(vault: try temp.vault(), clock: clock, index: index, dataDirectory: dataDirectory, trash: removeForTest)
+}
+
+/// A stand-in for the Trash in tests.
+func removeForTest(_ vault: Vault, _ path: String) throws {
+    try FileManager.default.removeItem(at: vault.url(of: path))
+    if path.lowercased().hasSuffix(".md") {
+        let folder = vault.url(of: String(path.dropLast(3)))
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+    }
 }
 
 /// The vault window in a headless window, settled so the list has built its rows.
