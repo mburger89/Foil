@@ -14,7 +14,8 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Foil", targets: ["Foil"]),
-        .library(name: "FoilCore", targets: ["FoilCore"])
+        .library(name: "FoilCore", targets: ["FoilCore"]),
+        .library(name: "FoilVault", targets: ["FoilVault"])
     ],
     dependencies: [
         .package(name: "MetalUI", path: "../MetalUI", traits: metalUITraits)
@@ -24,6 +25,26 @@ let package = Package(
             name: "FoilCore",
             dependencies: [.product(name: "MetalUIMarkdown", package: "MetalUI")]
         ),
+        // The SQLite amalgamation (public domain), vendored. Flags are `cSettings` defines: SwiftPM refuses
+        // `unsafeFlags` in a dependency.
+        .target(
+            name: "CSQLite",
+            cSettings: [
+                .define("SQLITE_ENABLE_FTS5"),
+                .define("SQLITE_THREADSAFE", to: "2"),
+                .define("SQLITE_DQS", to: "0"),
+                .define("SQLITE_DEFAULT_MEMSTATUS", to: "0"),
+                .define("SQLITE_OMIT_LOAD_EXTENSION"),
+                .define("SQLITE_OMIT_DEPRECATED"),
+                .define("SQLITE_DEFAULT_FOREIGN_KEYS", to: "1"),
+                // SQLite's own definitions, given up front: on macOS `<sys/param.h>` defines them too and clang
+                // warns "ambiguous expansion of macro" at 63 uses.
+                .define("MIN(A,B)", to: "((A)<(B)?(A):(B))"),
+                .define("MAX(A,B)", to: "((A)>(B)?(A):(B))")
+            ],
+            linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
+        ),
+        .target(name: "FoilVault", dependencies: ["FoilCore", "CSQLite"]),
         .executableTarget(
             name: "Foil",
             dependencies: [
@@ -35,6 +56,7 @@ let package = Package(
                 .product(name: "MetalUISystemFonts", package: "MetalUI")
             ]
         ),
+        .testTarget(name: "FoilVaultTests", dependencies: ["FoilVault"]),
         .testTarget(name: "FoilCoreTests", dependencies: ["FoilCore"], resources: [.copy("Fixtures")])
     ],
     swiftLanguageModes: [.v6]
