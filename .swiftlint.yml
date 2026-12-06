@@ -9,6 +9,7 @@ included:
 excluded:
   - .build
   - "**/.build"
+  - Sources/CSQLite
 
 disabled_rules:
   # MetalUI `content` builders read an observable with `let _ = model.version` to register the dependency. In a result

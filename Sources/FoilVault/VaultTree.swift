@@ -66,19 +66,16 @@ public enum VaultScanner {
         var folders: [Entry] = []
         for url in urls {
             let name = url.lastPathComponent
-            if name.hasPrefix(".") { continue }
+            if isHidden(name) { continue }
             let values = try url.resourceValues(forKeys: Set(keys))
             if values.isSymbolicLink == true {
                 // Never follow a link to a folder: it could point back up the tree. A link to a file is a page.
-                var isDirectory: ObjCBool = false
-                let resolved = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-                if !resolved || isDirectory.boolValue { continue }
+                if isLinkToFolderOrNothing(url) { continue }
             } else if values.isDirectory == true {
-                if PageName.key(name) == "assets" { continue }
-                folders.append(Entry(name: name, key: PageName.key(name)))
+                if isListed(name: name, isDirectory: true) { folders.append(Entry(name: name, key: PageName.key(name))) }
                 continue
             }
-            if name.lowercased().hasSuffix(".md") {
+            if isListed(name: name, isDirectory: false) {
                 let title = String(name.dropLast(3))
                 pages.append(Entry(name: name, key: PageName.key(title)))
             }
@@ -110,6 +107,24 @@ public enum VaultScanner {
             let order = lhs.title.compare(rhs.title, options: [.caseInsensitive, .numeric])
             return order == .orderedSame ? lhs.path < rhs.path : order == .orderedAscending
         }
+    }
+
+    /// A leading `.` covers `.git`, `.trash` and iCloud's `.Name.md.icloud` placeholders.
+    static func isHidden(_ name: String) -> Bool { name.hasPrefix(".") }
+
+    /// Whether an entry named `name` is part of the tree: a folder unless it is hidden or `assets`, a file only when
+    /// it is a visible `*.md`. The watcher applies the same rule, so it reports exactly what the scanner would list.
+    static func isListed(name: String, isDirectory: Bool) -> Bool {
+        if isHidden(name) { return false }
+        if isDirectory { return PageName.key(name) != "assets" }
+        return name.lowercased().hasSuffix(".md")
+    }
+
+    /// A symbolic link that points at a folder, or at nothing (dangling), is never followed or listed.
+    static func isLinkToFolderOrNothing(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        let resolved = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+        return !resolved || isDirectory.boolValue
     }
 
     private static func ordered(_ lhs: Entry, _ rhs: Entry) -> Bool {
