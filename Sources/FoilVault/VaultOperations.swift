@@ -180,7 +180,7 @@ extension Vault {
     /// The comparison keys of every page and folder in `directory`, less `excluding`.
     private func takenKeys(in directory: String, excluding: Set<String>) throws -> Set<String> {
         var keys: Set<String> = []
-        for entry in try entries(in: directory) where !entry.name.hasPrefix(".") {
+        for entry in try entries(in: directory) where !VaultScanner.isHidden(entry.name) {
             if entry.isDirectory {
                 keys.insert(PageName.key(entry.name))
             } else if entry.name.lowercased().hasSuffix(".md") {
