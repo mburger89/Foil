@@ -137,11 +137,17 @@ public enum VaultScanner {
         return order == 0 ? lhs.name < rhs.name : order < 0
     }
 
-    /// The sort key of a name: its case-folded, precomposed (NFC) scalars. Compared with `compare(_:_:)` it gives the
-    /// order of `String.compare(_:options: [.caseInsensitive, .numeric])` without paying for Foundation's comparison
-    /// at every step of a sort.
+    /// The sort key of a name: its case-folded scalars, precomposed (NFC) on Apple platforms and decomposed (NFD) elsewhere.
+    /// Compared with `compare(_:_:)` it gives the order of `String.compare(_:options: [.caseInsensitive, .numeric])` on the
+    /// same platform (Apple's Foundation orders an accented letter after "z", swift-corelibs-foundation beside its base
+    /// letter) without paying for Foundation's comparison at every step of a sort.
     static func sortKey(_ name: String) -> [UInt32] {
-        name.folding(options: .caseInsensitive, locale: nil).precomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+        let folded = name.folding(options: .caseInsensitive, locale: nil)
+        #if canImport(Darwin)
+        return folded.precomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+        #else
+        return folded.decomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+        #endif
     }
 
     /// Scalar by scalar, except that a run of digits meets a run of digits as a number (leading zeros dropped, then the
