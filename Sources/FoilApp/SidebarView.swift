@@ -48,7 +48,7 @@ private struct VaultSwitcher: Component {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(Palette.text)
                     .lineLimit(1)
-                Text("\u{25BE}").font(.system(size: 11)).foregroundColor(Palette.secondary)
+                Image(systemName: "chevron.down").font(.system(size: 10)).foregroundColor(Palette.secondary)
                 Spacer()
             }
             .padding(.horizontal, Pixels(14))
