@@ -34,6 +34,8 @@ public final class AppModel {
     @ObservationIgnored public var openVaultWindow: ((VaultModel) -> Void)?
     @ObservationIgnored public var openWelcomeWindow: (() -> Void)?
     @ObservationIgnored public var closeWelcomeWindow: (() -> Void)?
+    /// Asks the user for a folder and opens it (Open Vault…); needs a window, so `FoilApp.install` provides it.
+    @ObservationIgnored public var chooseVault: (() -> Void)?
     /// Set while the app is quitting: the windows that close then are not "closed by the user", so the list of vaults
     /// open at quit is kept as it was.
     @ObservationIgnored private var isTerminating = false

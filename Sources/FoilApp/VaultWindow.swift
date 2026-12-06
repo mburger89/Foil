@@ -15,6 +15,7 @@ struct VaultWindowRoot: Component {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.editor)
+        .focusedSceneValue(\.vault, model)
         .overlay {
             if model.finder.isQuickOpenShown { QuickOpenOverlay(model: model) }
         }
