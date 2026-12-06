@@ -14,7 +14,8 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Foil", targets: ["Foil"]),
-        .library(name: "FoilCore", targets: ["FoilCore"])
+        .library(name: "FoilCore", targets: ["FoilCore"]),
+        .library(name: "FoilVault", targets: ["FoilVault"])
     ],
     dependencies: [
         .package(name: "MetalUI", path: "../MetalUI", traits: metalUITraits)
@@ -24,6 +25,7 @@ let package = Package(
             name: "FoilCore",
             dependencies: [.product(name: "MetalUIMarkdown", package: "MetalUI")]
         ),
+        .target(name: "FoilVault", dependencies: ["FoilCore"]),
         .executableTarget(
             name: "Foil",
             dependencies: [
@@ -35,7 +37,8 @@ let package = Package(
                 .product(name: "MetalUISystemFonts", package: "MetalUI")
             ]
         ),
-        .testTarget(name: "FoilCoreTests", dependencies: ["FoilCore"], resources: [.copy("Fixtures")])
+        .testTarget(name: "FoilCoreTests", dependencies: ["FoilCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "FoilVaultTests", dependencies: ["FoilVault"])
     ],
     swiftLanguageModes: [.v6]
 )
