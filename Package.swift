@@ -15,7 +15,8 @@ let package = Package(
     products: [
         .executable(name: "Foil", targets: ["Foil"]),
         .library(name: "FoilCore", targets: ["FoilCore"]),
-        .library(name: "FoilVault", targets: ["FoilVault"])
+        .library(name: "FoilVault", targets: ["FoilVault"]),
+        .library(name: "FoilApp", targets: ["FoilApp"])
     ],
     dependencies: [
         .package(name: "MetalUI", path: "../MetalUI", traits: metalUITraits)
@@ -45,10 +46,12 @@ let package = Package(
             linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
         ),
         .target(name: "FoilVault", dependencies: ["FoilCore", "CSQLite"]),
-        .executableTarget(
-            name: "Foil",
+        // The shell: windows, the sidebar tree and the editor pane, over MetalUI. The `Foil` executable only launches it.
+        .target(
+            name: "FoilApp",
             dependencies: [
                 "FoilCore",
+                "FoilVault",
                 .product(name: "MetalUI", package: "MetalUI"),
                 .product(name: "MetalUISDL", package: "MetalUI", condition: .when(platforms: [.linux, .windows])),
                 // On every platform: with a platform condition SwiftPM drops their C modules on macOS.
@@ -56,8 +59,26 @@ let package = Package(
                 .product(name: "MetalUISystemFonts", package: "MetalUI")
             ]
         ),
+        .executableTarget(
+            name: "Foil",
+            dependencies: [
+                "FoilApp",
+                .product(name: "MetalUI", package: "MetalUI")
+            ]
+        ),
         .testTarget(name: "FoilCoreTests", dependencies: ["FoilCore"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "FoilVaultTests", dependencies: ["FoilVault"])
+        .testTarget(name: "FoilVaultTests", dependencies: ["FoilVault"]),
+        .testTarget(
+            name: "FoilAppTests",
+            dependencies: [
+                "FoilApp",
+                "FoilVault",
+                .product(name: "MetalUI", package: "MetalUI"),
+                .product(name: "MetalUITesting", package: "MetalUI"),
+                .product(name: "MetalUIPortableText", package: "MetalUI"),
+                .product(name: "MetalUISystemFonts", package: "MetalUI")
+            ]
+        )
     ],
     swiftLanguageModes: [.v6]
 )
