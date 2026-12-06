@@ -173,6 +173,27 @@ import MetalUITesting
         #expect(await index.pageCount() == total)
     }
 
+    @Test func theMatchWordInAHitsLineCarriesTheHighlightFill() {
+        let line = "Then add the penne to the water."
+        let positions = Highlight.positions(of: "penne", in: line, subsequence: false)
+        let text = Highlight.attributed(
+            line, marking: positions, size: 13, color: Palette.secondary, markColor: Palette.text, fill: Palette.searchHighlight)
+        var filled = ""
+        var plain = ""
+        for run in text.runs {
+            let piece = String(text[run.range].characters)
+            if run.backgroundColor == Palette.searchHighlight {
+                filled += piece
+                #expect(run.foregroundColor == Palette.text, "the match is in the text colour")
+            } else {
+                plain += piece
+                #expect(run.backgroundColor == nil, "nothing else is filled")
+            }
+        }
+        #expect(filled == "penne", "the fill is the match word and nothing more: \(filled)")
+        #expect(plain == "Then add the  to the water.")
+    }
+
     @Test func theMatchedLettersAreTheOnesTheQueryNamed() {
         #expect(Highlight.positions(of: "lau", in: "Pasta \u{E0} la puttanesca") == [8, 9, 12], "the spec's own example")
         #expect(Highlight.positions(of: "cafe", in: "Caf\u{E9} Noir") == [0, 1, 2, 3], "accent-insensitive")

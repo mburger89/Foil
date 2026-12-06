@@ -20,6 +20,9 @@ enum Palette {
     /// The selected quick-open row: the accent at 14 %.
     static let accentWash = Color(light: rgba(0x2383E2, 0x24), dark: rgba(0x529CCA, 0x24))
 
+    /// The search match's fill: `#FFD86A66` / `#8A6D1A99`.
+    static let searchHighlight = Color(light: rgba(0xFFD86A, 0x66), dark: rgba(0x8A6D1A, 0x99))
+
     private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(light: Color(hex: light), dark: Color(hex: dark))
     }

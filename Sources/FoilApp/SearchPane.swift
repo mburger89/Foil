@@ -75,7 +75,7 @@ private struct SearchRow: Component {
                 if !hit.line.isEmpty {
                     Highlight.text(
                         hit.line, marking: Highlight.positions(of: firstWord(query), in: hit.line, subsequence: false),
-                        size: 13, color: Palette.secondary, markColor: Palette.text)
+                        size: 13, color: Palette.secondary, markColor: Palette.text, fill: Palette.searchHighlight)
                         .lineLimit(1)
                 }
             }

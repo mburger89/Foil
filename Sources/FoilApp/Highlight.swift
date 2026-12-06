@@ -32,17 +32,27 @@ enum Highlight {
 
     /// `text` as one `Text`, the letters at `positions` semibold.
     @MainActor
-    static func text(_ text: String, marking positions: [Int], size: Double, color: Color, markColor: Color? = nil) -> Text {
+    static func text(
+        _ text: String, marking positions: [Int], size: Double, color: Color, markColor: Color? = nil, fill: Color? = nil
+    ) -> Text {
+        Text(attributed(text, marking: positions, size: size, color: color, markColor: markColor, fill: fill))
+    }
+
+    /// `text` with the letters at `positions` semibold in `markColor` over `fill`, the rest regular in `color`.
+    static func attributed(
+        _ text: String, marking positions: [Int], size: Double, color: Color, markColor: Color? = nil, fill: Color? = nil
+    ) -> AttributedString {
         let marked = Set(positions)
-        var result = Text("")
+        var result = AttributedString()
         var run = ""
         var runIsMarked = false
         func flush() {
             guard !run.isEmpty else { return }
-            let piece = Text(run)
-                .font(.system(size: size, weight: runIsMarked ? .semibold : .regular))
-                .foregroundColor(runIsMarked ? (markColor ?? color) : color)
-            result = Text("\(result)\(piece)")
+            var piece = AttributedString(run)
+            piece.font = .system(size: size, weight: runIsMarked ? .semibold : .regular)
+            piece.foregroundColor = runIsMarked ? (markColor ?? color) : color
+            if runIsMarked, let fill { piece.backgroundColor = fill }
+            result += piece
             run = ""
         }
         for (offset, character) in text.enumerated() {
