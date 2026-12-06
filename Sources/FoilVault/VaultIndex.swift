@@ -4,6 +4,11 @@ import Foundation
 public struct TitleHit: Hashable, Sendable {
     public let path: String
     public let title: String
+
+    public init(path: String, title: String) {
+        self.path = path
+        self.title = title
+    }
 }
 
 public struct SearchHit: Hashable, Sendable {
@@ -13,6 +18,13 @@ public struct SearchHit: Hashable, Sendable {
     public let line: String
     /// One-based; 0 when `line` is empty.
     public let lineNumber: Int
+
+    public init(path: String, title: String, line: String, lineNumber: Int) {
+        self.path = path
+        self.title = title
+        self.line = line
+        self.lineNumber = lineNumber
+    }
 }
 
 /// Every row of an index, sorted by path, for the test that compares an updated index with a rebuilt one.

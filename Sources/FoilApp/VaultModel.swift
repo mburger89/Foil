@@ -42,6 +42,8 @@ public final class VaultModel {
 
     @ObservationIgnored public let clock: any FoilClock
     @ObservationIgnored public let index: VaultIndex?
+    /// Quick open and the search pane.
+    @ObservationIgnored public let finder: VaultFinder
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var scanGeneration = 0
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
@@ -83,6 +85,8 @@ public final class VaultModel {
             recents = state.recents
             lastOpen = state.lastOpen
         }
+        finder = VaultFinder(index: index)
+        finder.onOpen = { [weak self] path in self?.select(path) }
         switch scan {
         case .immediate: reloadTree()
         case .background: reloadTreeInBackground()

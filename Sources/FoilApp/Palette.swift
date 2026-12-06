@@ -16,6 +16,15 @@ enum Palette {
     static let problem = pair(0xD44C47, 0xFF7369)
     static let noticeIcon = pair(0xD99A00, 0xF2C94C)
 
+    /// The dim layer under quick open: `#0000004D` / `#00000080`.
+    static let scrim = Color(light: rgba(0x000000, 0x4D), dark: rgba(0x000000, 0x80))
+    static let panel = pair(0xFFFFFF, 0x252525)
+    /// The selected quick-open row: the accent at 14 %.
+    static let accentWash = Color(light: rgba(0x2383E2, 0x24), dark: rgba(0x529CCA, 0x24))
+
+    /// The search match's fill: `#FFD86A66` / `#8A6D1A99`.
+    static let searchHighlight = Color(light: rgba(0xFFD86A, 0x66), dark: rgba(0x8A6D1A, 0x99))
+
     private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(light: Color(hex: light), dark: Color(hex: dark))
     }

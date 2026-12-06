@@ -13,16 +13,27 @@ struct SidebarView: Component {
         VStack(alignment: .leading, spacing: Pixels(0)) {
             Spacer().frame(height: titleBarInsets.top)
             VaultSwitcher(name: model.name) { choosingVault = true }
-            // Search and Quick open arrive with Task 11; they are drawn and do nothing yet.
-            QuickAction(symbol: "magnifyingglass", title: "Search", shortcut: nil)
-            QuickAction(symbol: "doc.text", title: "Quick open", shortcut: "\u{2318}P")
-            NewPageRow { model.newPage(under: nil) }
-            SectionHeader(title: "Favourites")
-            ShortcutRows(model: model, paths: Array(model.favourites.prefix(Self.favouriteRows)), kind: "favourite")
-            SectionHeader(title: "Recents")
-            ShortcutRows(model: model, paths: Array(model.recents.prefix(Self.recentRows)), kind: "recent")
-            SectionHeader(title: "Pages")
-            PageTree(model: model)
+            if model.finder.isSearchShown {
+                SearchPane(finder: model.finder)
+            } else {
+                Button { model.finder.showSearch() } label: {
+                    QuickAction(symbol: "magnifyingglass", title: "Search", shortcut: nil)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Search")
+                Button { model.finder.showQuickOpen() } label: {
+                    QuickAction(symbol: "doc.text", title: "Quick open", shortcut: "\u{2318}P")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quick open")
+                NewPageRow { model.newPage(under: nil) }
+                SectionHeader(title: "Favourites")
+                ShortcutRows(model: model, paths: Array(model.favourites.prefix(Self.favouriteRows)), kind: "favourite")
+                SectionHeader(title: "Recents")
+                ShortcutRows(model: model, paths: Array(model.recents.prefix(Self.recentRows)), kind: "recent")
+                SectionHeader(title: "Pages")
+                PageTree(model: model)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.sidebar)
