@@ -127,17 +127,22 @@ func removeForTest(_ vault: Vault, _ path: String) throws {
 @MainActor func titleBarWindow(_ model: VaultModel, hidden: Bool = true) throws -> TestWindow {
     let options = HeadlessPlatformWindow.Options(
         hiddenTitleBarInsets: Edges(top: Pixels(32), right: Pixels(0), bottom: Pixels(0), left: Pixels(69)))
-    #if os(Linux) || os(Windows)
-    let resolver = try testFontResolver()
-    let testApp = try TestApp(textSystem: { PortableTextSystem(resolver: resolver) })
-    #else
-    let testApp = try TestApp()
-    #endif
+    let testApp = try makeTestApp()
     let window = try testApp.openWindow(
         size: Size(width: Pixels(1000), height: Pixels(700)), windowStyle: hidden ? .hiddenTitleBar : .automatic, options: options
     ) { vaultWindowContent(model: model, app: nil) }
     settle(window)
     return window
+}
+
+/// A headless app, over the portable text system with MetalUI's test fonts on Linux and Windows.
+@MainActor func makeTestApp() throws -> TestApp {
+    #if os(Linux) || os(Windows)
+    let resolver = try testFontResolver()
+    return try TestApp(textSystem: { PortableTextSystem(resolver: resolver) })
+    #else
+    return try TestApp()
+    #endif
 }
 
 @MainActor func settle(_ window: TestWindow, frames: Int = 4) {

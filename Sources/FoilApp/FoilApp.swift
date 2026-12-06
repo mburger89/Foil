@@ -38,9 +38,21 @@ public enum FoilApp {
     @MainActor
     static func install(_ model: AppModel, on app: App) {
         var welcome: Window?
+        var vaultWindows: [Window] = []
         model.openVaultWindow = { vault in
-            _ = try? app.openWindow(title: vault.name, size: vaultWindowSize, minSize: vaultMinimumSize, windowStyle: .hiddenTitleBar) {
-                vaultWindowContent(model: vault, app: model)
+            let window = try? app.openWindow(
+                title: vault.name, size: vaultWindowSize, minSize: vaultMinimumSize, windowStyle: .hiddenTitleBar
+            ) { vaultWindowContent(model: vault, app: model) }
+            guard let window else { return }
+            vaultWindows.append(window)
+            // Close Window (the menu's ⌘W) goes through the window, whose `onDisappear` saves the page.
+            vault.onClose = { [weak window] in window?.close() }
+        }
+        model.chooseVault = { [weak model] in
+            guard let window = welcome ?? vaultWindows.last else { return }
+            Task { @MainActor in
+                guard let url = try? await window.fileDialogs.openFiles(allowedContentTypes: [.folder]).first else { return }
+                _ = try? model?.openVault(at: url)
             }
         }
         model.openWelcomeWindow = {
@@ -53,6 +65,7 @@ public enum FoilApp {
             welcome?.close()
             welcome = nil
         }
+        app.installFoilCommands(model: model)
         app.onTerminateRequest = {
             model.willTerminate()
             return .now
