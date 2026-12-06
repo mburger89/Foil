@@ -2,28 +2,6 @@ import Foundation
 import Testing
 @testable import FoilVault
 
-/// A throwaway vault on disk, removed when the test ends.
-private final class TempVault {
-    let root: URL
-    init() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("foil-vault-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-    deinit { try? FileManager.default.removeItem(at: root) }
-
-    func file(_ path: String, _ text: String = "x") throws {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url)
-    }
-
-    func folder(_ path: String) throws {
-        try FileManager.default.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true)
-    }
-
-    func vault() throws -> Vault { try Vault(root: root) }
-}
-
 /// The tree as text, one item per line, indented by depth: `A.md`, `  B.md`, `Folder/`.
 private func outline(_ items: [VaultItem], depth: Int = 0, limit: Int = 8) -> [String] {
     var lines: [String] = []
