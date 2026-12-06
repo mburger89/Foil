@@ -64,7 +64,7 @@ private struct RecentList: Component {
                         Image(systemName: "folder").font(.system(size: 16)).foregroundColor(Palette.secondary).frame(width: Pixels(20))
                         VStack(alignment: .leading, spacing: Pixels(2)) {
                             Text(recent.name).font(.system(size: 14)).foregroundColor(Palette.text).lineLimit(1)
-                            Text((recent.path as NSString).abbreviatingWithTildeInPath)
+                            Text(abbreviatingHome(recent.path))
                                 .font(.system(size: 12)).foregroundColor(Palette.secondary)
                                 .lineLimit(1).truncationMode(.middle)
                         }
@@ -88,4 +88,11 @@ private struct RecentList: Component {
 func welcomeWindowContent(model: AppModel) -> some Element {
     VStack(spacing: Pixels(0)) { WelcomeWindow(model: model) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+}
+
+/// `/Users/me/Notes` as `~/Notes`.
+func abbreviatingHome(_ path: String) -> String {
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    guard path == home || path.hasPrefix(home + "/") else { return path }
+    return "~" + path.dropFirst(home.count)
 }
