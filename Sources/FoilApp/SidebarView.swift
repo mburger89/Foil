@@ -26,12 +26,11 @@ struct SidebarView: Component {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Quick open")
-                // New page arrives with Task 10; it is drawn and does nothing yet.
-                QuickAction(symbol: "plus", title: "New page", shortcut: nil)
+                NewPageRow { model.newPage(under: nil) }
                 SectionHeader(title: "Favourites")
-                Placeholder(text: "None yet")
+                ShortcutRows(model: model, paths: Array(model.favourites.prefix(Self.favouriteRows)), kind: "favourite")
                 SectionHeader(title: "Recents")
-                Placeholder(text: "None yet")
+                ShortcutRows(model: model, paths: Array(model.recents.prefix(Self.recentRows)), kind: "recent")
                 SectionHeader(title: "Pages")
                 PageTree(model: model)
             }
@@ -41,7 +40,80 @@ struct SidebarView: Component {
         .fileImporter(isPresented: $choosingVault, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { _ = try? app?.openVault(at: url) }
         }
+        .alert(deleteTitle, isPresented: Binding(
+            get: { model.pendingDelete != nil },
+            set: { if !$0 { model.pendingDelete = nil } }
+        )) {
+            let target = model.pendingDelete
+            Button("Move to Trash", role: .destructive) { if let target { model.delete(target) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The page and the pages inside it go to the Trash.")
+        }
         .accessibilityIdentifier("sidebar")
+    }
+
+    /// The most rows each section shows, so the tree keeps the room.
+    static let favouriteRows = 8
+    static let recentRows = 5
+
+    private var deleteTitle: String {
+        "Delete \u{201C}\(model.pendingDelete.map { VaultModel.title(of: $0) } ?? "")\u{201D}?"
+    }
+}
+
+/// The New page row: creates a page at the top level and opens it.
+private struct NewPageRow: Component {
+    let action: @MainActor () -> Void
+
+    var content: some ElementGroup {
+        Button(action: action) {
+            HStack(spacing: Pixels(8)) {
+                Image(systemName: "plus").font(.system(size: 13)).foregroundColor(Palette.secondary).frame(width: Pixels(18))
+                Text("New page").font(.system(size: 14)).foregroundColor(Palette.text)
+                Spacer()
+            }
+            .padding(.horizontal, Pixels(14))
+            .frame(height: Pixels(28))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("New page")
+        .accessibilityIdentifier("new-page")
+    }
+}
+
+/// The rows of Favourites or Recents: a page glyph and the title; a click opens the page.
+private struct ShortcutRows: Component {
+    let model: VaultModel
+    let paths: [String]
+    let kind: String
+
+    var content: some ElementGroup {
+        if paths.isEmpty {
+            Placeholder(text: "None yet")
+        } else {
+            ForEach(paths, id: \.self) { path in
+                Button { model.select(path) } label: {
+                    HStack(spacing: Pixels(6)) {
+                        Image(systemName: "doc").font(.system(size: 13)).foregroundColor(Palette.secondary).frame(width: Pixels(16))
+                        Text(VaultModel.title(of: path))
+                            .font(.system(size: 14, weight: model.selection == path ? .semibold : .regular))
+                            .foregroundColor(Palette.text)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, Pixels(14))
+                    .frame(height: Pixels(28))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(model.selection == path ? Palette.selection : Color.clear)
+                    .cornerRadius(Pixels(4))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(VaultModel.title(of: path))
+                .accessibilityIdentifier("\(kind):\(path)")
+            }
+        }
     }
 }
 
@@ -132,20 +204,38 @@ struct PageTree: Component {
         let selection = Binding<String?>(get: { model.selection }, set: { model.select($0) })
         return ScrollView {
             List(model.tree, children: \.children, selection: selection) { item in
-                PageRow(item: item).equatable()
+                PageRow(item: item, isFavourite: model.isFavourite(item.path), model: model).equatable()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A row dropped on the empty part of the tree goes to the top level; a row's own destination takes the rest.
+        .dropDestination(for: String.self) { items, _ in
+            guard let path = PageRow.draggedPath(items) else { return false }
+            model.move(path, under: nil)
+            return true
+        }
         .accessibilityIdentifier("page-tree")
     }
 }
 
-/// One tree row: a glyph and the title. A selected row is semibold.
+/// One tree row: a glyph and the title. A selected row is semibold. It is a drag source for a move, a drop target for
+/// moving a row inside it, and has a context menu.
 struct PageRow: Component, Equatable {
     let item: VaultItem
+    let isFavourite: Bool
+    let model: VaultModel
     @Environment(\.backgroundProminence) private var prominence
 
-    nonisolated static func == (lhs: PageRow, rhs: PageRow) -> Bool { lhs.item == rhs.item }
+    /// A dragged row is text that no other source offers by accident.
+    static let dragPrefix = "foil-page:"
+
+    /// The path of the row in a drop, or `nil` for a drop that is not one.
+    static func draggedPath(_ items: [String]) -> String? {
+        guard let text = items.first, text.hasPrefix(dragPrefix) else { return nil }
+        return String(text.dropFirst(dragPrefix.count))
+    }
+
+    nonisolated static func == (lhs: PageRow, rhs: PageRow) -> Bool { lhs.item == rhs.item && lhs.isFavourite == rhs.isFavourite }
 
     var content: some ElementGroup {
         HStack(spacing: Pixels(6)) {
@@ -161,6 +251,20 @@ struct PageRow: Component, Equatable {
         }
         .frame(height: Pixels(28))
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu {
+            Button("New Page Inside") { model.newPage(under: item.path) }
+            if item.kind == .page {
+                Button("Rename") { model.beginRename(item.path) }
+                Button(isFavourite ? "Remove from Favourites" : "Add to Favourites") { model.toggleFavourite(item.path) }
+            }
+            Button("Delete\u{2026}", role: .destructive) { model.requestDelete(item.path) }
+        }
+        .draggable(Self.dragPrefix + item.path)
+        .dropDestination(for: String.self) { items, _ in
+            guard let path = Self.draggedPath(items) else { return false }
+            model.move(path, under: item.path)
+            return true
+        }
         .accessibilityIdentifier("page:\(item.path)")
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import FoilVault
 
 /// Something the user must be told about the open page, shown under the top bar until dismissed.
 public enum VaultNotice: Equatable {
@@ -10,6 +11,8 @@ public enum VaultNotice: Equatable {
     case readOnly
     /// An autosave or a save failed; the edits are kept in the editor and the next save tries again.
     case saveFailed(String)
+    /// A new page, rename, move or delete failed.
+    case operationFailed(String)
 
     /// The sentence the notice shows.
     public var message: String {
@@ -24,6 +27,23 @@ public enum VaultNotice: Equatable {
             return "This file is not UTF-8 text, so Foil shows it but does not change it."
         case .saveFailed(let reason):
             return "The page could not be saved: \(reason). Your edits are kept and Foil will try again."
+        case .operationFailed(let reason):
+            return "That could not be done: \(reason)."
+        }
+    }
+}
+
+extension PageNameProblem {
+    /// The sentence shown under the title field.
+    var message: String {
+        switch self {
+        case .empty: "A title cannot be empty."
+        case .forbiddenCharacter(let character):
+            character.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
+                ? "A title cannot contain a control character."
+                : "A title cannot contain \u{201C}\(character)\u{201D}."
+        case .leadingOrTrailingSpaceOrDot: "A title cannot start or end with a space or a dot."
+        case .reservedOnWindows: "Windows reserves that name, so a page cannot have it."
         }
     }
 }
@@ -59,6 +79,22 @@ public struct PageHistory: Equatable {
         guard canGoForward else { return nil }
         position += 1
         return current
+    }
+
+    /// Renames every entry through `transform`; an entry it maps to `nil` is dropped (a deleted page). The position stays
+    /// on the same page where it can.
+    public mutating func remap(_ transform: (String) -> String?) {
+        let currentPath = current.flatMap(transform)
+        var result: [String] = []
+        for entry in entries {
+            if let mapped = transform(entry), mapped != result.last { result.append(mapped) }
+        }
+        entries = result
+        if let currentPath, let found = result.firstIndex(of: currentPath) {
+            position = found
+        } else {
+            position = min(position, result.count - 1)
+        }
     }
 
     /// Forgets `path` (a page that no longer exists), keeping the position on the same page where it can.

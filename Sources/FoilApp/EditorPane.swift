@@ -10,7 +10,7 @@ struct EditorPane: Component {
         VStack(alignment: .leading, spacing: Pixels(0)) {
             TopBar(model: model)
             if let notice = model.notice {
-                NoticeBar(notice: notice) { model.notice = nil }
+                NoticeBar(notice: notice, dismiss: { model.notice = nil }, openCopy: { model.openConflictCopy() })
             }
             PageColumn(model: model)
         }
@@ -36,13 +36,34 @@ private struct TopBar: Component {
                     .font(.system(size: 13)).foregroundColor(Palette.secondary)
                     .accessibilityIdentifier("edited")
             }
-            // The favourite star is drawn; favourites arrive with Task 10.
-            Image(systemName: "star").font(.system(size: 14)).foregroundColor(Palette.secondary).padding(.leading, Pixels(12))
+            FavouriteStar(model: model)
         }
         .padding(Edges(top: Pixels(0), right: Pixels(16) + titleBarInsets.right, bottom: Pixels(0), left: Pixels(16)))
         .frame(height: Pixels(max(44, titleBarInsets.top.value)))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("top-bar")
+    }
+}
+
+/// The star at the top right: filled with the accent when the open page is a favourite.
+private struct FavouriteStar: Component {
+    let model: VaultModel
+
+    var content: some ElementGroup {
+        let isFavourite = model.isFavourite(model.selection)
+        Button {
+            if let path = model.selection { model.toggleFavourite(path) }
+        } label: {
+            Image(systemName: isFavourite ? "star.fill" : "star")
+                .font(.system(size: 14))
+                .foregroundColor(isFavourite ? Palette.accent : Palette.secondary)
+                .frame(width: Pixels(28), height: Pixels(28))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.document == nil)
+        .padding(.leading, Pixels(8))
+        .accessibilityLabel(isFavourite ? "Remove from favourites" : "Add to favourites")
+        .accessibilityIdentifier("favourite-star")
     }
 }
 
@@ -105,13 +126,26 @@ func editedText(_ date: Date, now: Date) -> String {
 private struct NoticeBar: Component {
     let notice: VaultNotice
     let dismiss: @MainActor () -> Void
+    let openCopy: @MainActor () -> Void
 
     var content: some ElementGroup {
         HStack(spacing: Pixels(10)) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 15)).foregroundColor(Palette.noticeIcon)
             Text(notice.message).font(.system(size: 14)).foregroundColor(Palette.text)
             Spacer()
-            // "Open your version" arrives with Task 10; Dismiss is all the notice offers for now.
+            if case .conflict = notice {
+                Button(action: openCopy) {
+                    Text("Open your version").font(.system(size: 13)).foregroundColor(Palette.text)
+                        .padding(.horizontal, Pixels(12)).frame(height: Pixels(28))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Pixels(6))
+                                .strokeBorder(Palette.noticeBorder, lineWidth: Pixels(1))
+                                .allowsHitTesting(false)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open your version")
+            }
             Button(action: dismiss) {
                 Text("Dismiss").font(.system(size: 13)).foregroundColor(Palette.secondary)
                     .padding(.horizontal, Pixels(10)).frame(height: Pixels(28))
@@ -134,6 +168,40 @@ private struct NoticeBar: Component {
     }
 }
 
+/// The page's title at 40 bold: editing it renames the file when the field loses focus or Return is pressed.
+private struct TitleField: Component {
+    let model: VaultModel
+    @FocusState private var focused: Bool
+
+    var content: some ElementGroup {
+        VStack(alignment: .leading, spacing: Pixels(2)) {
+            TextField(
+                "Untitled", text: Binding(get: { model.titleDraft }, set: { model.titleDraft = $0 }),
+                selectedOffsets: Binding(get: { model.titleSelection }, set: { model.titleSelection = $0 })
+            )
+            .font(.system(size: 40, weight: .bold))
+            .foregroundColor(Palette.text)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit { model.commitTitle() }
+            .accessibilityIdentifier("page-title")
+            if let problem = model.titleProblem {
+                Text(problem).font(.system(size: 13)).foregroundColor(Palette.problem)
+                    .accessibilityIdentifier("title-problem")
+            }
+        }
+        .onChange(of: focused) { wasFocused, isFocused in
+            if wasFocused && !isFocused { model.commitTitle() }
+        }
+        // A new page's field is made after the request, so it also asks when it first appears.
+        .onChange(of: model.titleFocusRequested, initial: true) {
+            guard model.titleFocusRequested else { return }
+            focused = true
+            model.titleFocusRequested = false
+        }
+    }
+}
+
 /// The page: its title at 40 bold and the plain-text stand-in editor, in a 708 wide column.
 private struct PageColumn: Component {
     let model: VaultModel
@@ -143,10 +211,7 @@ private struct PageColumn: Component {
             HStack(spacing: Pixels(0)) {
                 Spacer()
                 VStack(alignment: .leading, spacing: Pixels(12)) {
-                    Text(crumbs(path).last ?? "")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundColor(Palette.text)
-                        .accessibilityIdentifier("page-title")
+                    TitleField(model: model)
                     TextEditor(text: Binding(get: { model.editorText }, set: { model.edit($0) }))
                         .textEditorStyle(.plain)
                         .font(.system(size: 16))
