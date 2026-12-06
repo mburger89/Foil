@@ -89,6 +89,7 @@ extension Vault {
         }
         switch trash {
         case .system:
+            #if os(macOS)
             var trashed: [URL] = []
             for piece in pieces {
                 var resulting: NSURL?
@@ -96,6 +97,10 @@ extension Vault {
                 if let resulting { trashed.append(resulting as URL) }
             }
             return trashed
+            #else
+            // `trashItem` exists on Apple platforms only; the native choice off macOS is `.vaultFolder`.
+            return try delete(path, using: .vaultFolder, at: date)
+            #endif
         case .vaultFolder:
             let trashFolder = root.appendingPathComponent(".trash")
             try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
