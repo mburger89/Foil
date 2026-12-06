@@ -56,8 +56,8 @@ let package = Package(
                 .product(name: "MetalUISystemFonts", package: "MetalUI")
             ]
         ),
-        .testTarget(name: "FoilVaultTests", dependencies: ["FoilVault"]),
-        .testTarget(name: "FoilCoreTests", dependencies: ["FoilCore"], resources: [.copy("Fixtures")])
+        .testTarget(name: "FoilCoreTests", dependencies: ["FoilCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "FoilVaultTests", dependencies: ["FoilVault"])
     ],
     swiftLanguageModes: [.v6]
 )
