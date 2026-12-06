@@ -12,6 +12,8 @@ enum Palette {
     static let hairline = Color(light: rgba(0x000000, 0x0F), dark: rgba(0xFFFFFF, 0x14))
     static let noticeFill = pair(0xFFF6E0, 0x3A3015)
     static let noticeBorder = Color(light: rgba(0xF2C94C, 0x80), dark: rgba(0xF2C94C, 0x55))
+    /// The inline problem under the title field.
+    static let problem = pair(0xD44C47, 0xFF7369)
     static let noticeIcon = pair(0xD99A00, 0xF2C94C)
 
     private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
