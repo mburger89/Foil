@@ -112,3 +112,32 @@ private func paths(_ items: [VaultItem]) -> [String] {
         #endif
     }
 }
+
+/// The sort key replaced `String.compare(options: [.caseInsensitive, .numeric])`, which costs over a second to sort 10,000
+/// names. It must order every pair as `compare` does.
+@Suite struct VaultSortKeyTests {
+    private static let names = [
+        "Note 2", "note 10", "Note 10", "Note 02", "Note 1", "note", "Note", "NOTE", "Note 2b", "Note 2a", "Note 100",
+        "Éclair", "eclair", "Eclair", "E\u{0301}clair", "\u{00C9}clair", "Fig", "fig", "Zebra", "zebra",
+        "Ångström", "Angstrom", "Zoë", "Zoe", "Zoe\u{0308}", "Zo\u{00EB}", "Cafe\u{0301}", "Caf\u{00E9}", "Cafe", "Café 2",
+        "a-b", "a_b", "a b", "a.b", "a1", "a01", "a001", "a10", "a2", "a1b", "a01b", "10", "9", "007", "7", "0", "00",
+        "日本", "ß", "ss", "Straße", "ae", "æ", "Ö", "o", "p", "~x", "!x", "[x", "_x", "x", "x "
+    ]
+
+    @Test(arguments: names) func theKeyOrdersEveryPairAsCompareDoes(_ left: String) {
+        let leftKey = VaultScanner.sortKey(left)
+        for right in Self.names {
+            let expected = left.compare(right, options: [.caseInsensitive, .numeric])
+            let order = VaultScanner.compare(leftKey, VaultScanner.sortKey(right))
+            let got: ComparisonResult = order < 0 ? .orderedAscending : order == 0 ? .orderedSame : .orderedDescending
+            #expect(got == expected, "\(left.debugDescription) against \(right.debugDescription): key \(got.rawValue), compare \(expected.rawValue)")
+        }
+    }
+
+    @Test func theTreeOrderIsTheNaturalOrder() throws {
+        let temp = try TempVault()
+        for name in ["Note 10", "note 2", "Note 1", "Note 02", "Éclair", "Zebra", "apple"] { try temp.file("\(name).md") }
+        let titles = try VaultScanner.scan(temp.vault()).map(\.title)
+        #expect(titles == ["apple", "Note 1", "Note 02", "note 2", "Note 10", "Zebra", "Éclair"], "\(titles)")
+    }
+}

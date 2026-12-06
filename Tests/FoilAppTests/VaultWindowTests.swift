@@ -149,4 +149,23 @@ import MetalUITesting
         #expect(m.editorText.isEmpty, "the editor shows and takes nothing")
         #expect(try temp.data("Legacy.md") == Data(latin1), "the file's bytes are never written")
     }
+
+    /// The y of the highest element in the sidebar and in the top bar.
+    private func topOf(_ window: TestWindow, _ identifier: String) throws -> Float {
+        let found = try window.elements(where: { $0.identifier == identifier })
+        return try #require(found.map { $0.frame.origin.y.value }.min(), "nothing in \(identifier)")
+    }
+
+    @Test func theSidebarsFirstRowSitsBelowTheTitleBarInsets() throws {
+        let temp = try TempVault()
+        try temp.file("Alpha.md", "x")
+        let hidden = try titleBarWindow(try model(temp))
+        let hiddenTop = try topOf(hidden, "sidebar")
+        #expect(hiddenTop >= 32, "the vault switcher starts below the band: \(hiddenTop)")
+        #expect(try hidden.element(label: "Back").frame.size.height.value > 0)
+        // The control: under the standard title bar the insets are zero and the sidebar starts at the top.
+        let standard = try titleBarWindow(try model(temp), hidden: false)
+        let standardTop = try topOf(standard, "sidebar")
+        #expect(standardTop == 0, "no band, no gap: \(standardTop)")
+    }
 }

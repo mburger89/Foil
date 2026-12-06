@@ -6,9 +6,12 @@ struct SidebarView: Component {
     let model: VaultModel
     let app: AppModel?
     @State private var choosingVault = false
+    /// The hidden title bar's band: the window buttons sit over its left end, and the switcher starts below it.
+    @Environment(\.titleBarInsets) private var titleBarInsets
 
     var content: some ElementGroup {
         VStack(alignment: .leading, spacing: Pixels(0)) {
+            Spacer().frame(height: titleBarInsets.top)
             VaultSwitcher(name: model.name) { choosingVault = true }
             // Search, Quick open and New page arrive with Tasks 10 and 11; they are drawn and do nothing yet.
             QuickAction(symbol: "magnifyingglass", title: "Search", shortcut: nil)

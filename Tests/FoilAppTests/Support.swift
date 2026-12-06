@@ -109,6 +109,24 @@ final class TempVault {
     return window
 }
 
+/// The vault window opened as the app opens it, with a hidden title bar: the band is `top` high and the window buttons end
+/// `left` from the left edge (AppKit's traffic lights: 32 and 69). `hidden: false` is the standard title bar.
+@MainActor func titleBarWindow(_ model: VaultModel, hidden: Bool = true) throws -> TestWindow {
+    let options = HeadlessPlatformWindow.Options(
+        hiddenTitleBarInsets: Edges(top: Pixels(32), right: Pixels(0), bottom: Pixels(0), left: Pixels(69)))
+    #if os(Linux) || os(Windows)
+    let resolver = try testFontResolver()
+    let testApp = try TestApp(textSystem: { PortableTextSystem(resolver: resolver) })
+    #else
+    let testApp = try TestApp()
+    #endif
+    let window = try testApp.openWindow(
+        size: Size(width: Pixels(1000), height: Pixels(700)), windowStyle: hidden ? .hiddenTitleBar : .automatic, options: options
+    ) { vaultWindowContent(model: model, app: nil) }
+    settle(window)
+    return window
+}
+
 @MainActor func settle(_ window: TestWindow, frames: Int = 4) {
     for _ in 0..<frames { window.tick() }
 }

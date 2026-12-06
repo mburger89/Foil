@@ -39,13 +39,13 @@ public enum FoilApp {
     static func install(_ model: AppModel, on app: App) {
         var welcome: Window?
         model.openVaultWindow = { vault in
-            _ = try? app.openWindow(title: vault.name, size: vaultWindowSize, minSize: vaultMinimumSize) {
+            _ = try? app.openWindow(title: vault.name, size: vaultWindowSize, minSize: vaultMinimumSize, windowStyle: .hiddenTitleBar) {
                 vaultWindowContent(model: vault, app: model)
             }
         }
         model.openWelcomeWindow = {
             guard welcome == nil else { return }
-            welcome = try? app.openWindow(title: "Foil", size: welcomeSize) { welcomeWindowContent(model: model) }
+            welcome = try? app.openWindow(title: "Foil", size: welcomeSize, windowStyle: .hiddenTitleBar) { welcomeWindowContent(model: model) }
         }
         model.closeWelcomeWindow = {
             welcome?.close()

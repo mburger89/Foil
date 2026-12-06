@@ -22,6 +22,8 @@ struct EditorPane: Component {
 /// 44 tall: back and forward, the breadcrumb, and on the right when the page was last edited and the favourite star.
 private struct TopBar: Component {
     let model: VaultModel
+    /// Where the window buttons sit on the right (SDL), and the band's height: the bar is at least as tall as the band.
+    @Environment(\.titleBarInsets) private var titleBarInsets
 
     var content: some ElementGroup {
         HStack(spacing: Pixels(4)) {
@@ -37,8 +39,8 @@ private struct TopBar: Component {
             // The favourite star is drawn; favourites arrive with Task 10.
             Image(systemName: "star").font(.system(size: 14)).foregroundColor(Palette.secondary).padding(.leading, Pixels(12))
         }
-        .padding(.horizontal, Pixels(16))
-        .frame(height: Pixels(44))
+        .padding(Edges(top: Pixels(0), right: Pixels(16) + titleBarInsets.right, bottom: Pixels(0), left: Pixels(16)))
+        .frame(height: Pixels(max(44, titleBarInsets.top.value)))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("top-bar")
     }

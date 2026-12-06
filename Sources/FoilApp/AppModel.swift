@@ -72,7 +72,10 @@ public final class AppModel {
     public func vaultClosed(_ model: VaultModel) {
         model.close()
         vaults.removeAll { $0 === model }
-        if !isTerminating { persist() }
+        guard !isTerminating else { return }
+        persist()
+        // MetalUI ends the app when its last window closes, but asks after this runs: a window opened now keeps it alive.
+        if vaults.isEmpty { openWelcomeWindow?() }
     }
 
     /// The app is about to quit: every open page is saved and the vaults now open are the ones to reopen next time.

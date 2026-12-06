@@ -197,18 +197,18 @@ public final class VaultModel {
             editorText = document.body
             editedAt = modified(document.path)
             notice = .conflict(copy: copy)
-            reloadTree()
+            reloadTreeInBackground()
         case .recreated:
             editedAt = clock.now()
             notice = .recreated
-            reloadTree()
+            reloadTreeInBackground()
         case .deleted:
             let path = document.path
             history.forget(path)
             self.document = nil
             editorText = ""
             selection = nil
-            reloadTree()
+            reloadTreeInBackground()
         }
     }
 

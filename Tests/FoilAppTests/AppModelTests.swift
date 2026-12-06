@@ -152,4 +152,31 @@ import MetalUITesting
         #expect(try vault.text("Alpha.md") == "last words")
         opened.close()
     }
+
+    @Test func closingTheLastVaultWindowOpensTheWelcomeWindow() throws {
+        let state = try TempVault()
+        let one = try TempVault()
+        let two = try TempVault()
+        let windows = Windows()
+        let model = app(state, windows: windows)
+        let a = try model.openVault(at: one.root)
+        let b = try model.openVault(at: two.root)
+
+        model.vaultClosed(a)
+        #expect(windows.welcomes == 0, "one vault is still open")
+        model.vaultClosed(b)
+        #expect(windows.welcomes == 1, "the last window closed: the welcome window keeps the app open")
+    }
+
+    @Test func quittingDoesNotOpenTheWelcomeWindow() throws {
+        let state = try TempVault()
+        let one = try TempVault()
+        let windows = Windows()
+        let model = app(state, windows: windows)
+        let a = try model.openVault(at: one.root)
+
+        model.willTerminate()
+        model.vaultClosed(a)
+        #expect(windows.welcomes == 0)
+    }
 }
