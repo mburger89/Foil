@@ -14,13 +14,14 @@ enum VaultTrash {
         #endif
     }
 
-    /// `yyyy-MM-dd HHmmss`, in a fixed POSIX format: no locale, calendar or 12-hour clock changes it.
-    static func stamp(_ date: Date, timeZone: TimeZone = .current) -> String {
+    /// `yyyy-MM-dd HHmmss` unless `format` says otherwise, in a fixed POSIX format: no locale, calendar or 12-hour
+    /// clock changes it.
+    static func stamp(_ date: Date, timeZone: TimeZone = .current, format: String = "yyyy-MM-dd HHmmss") -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd HHmmss"
+        formatter.dateFormat = format
         return formatter.string(from: date)
     }
 }
