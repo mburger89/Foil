@@ -17,7 +17,11 @@ import MetalUITesting
     /// Replaces the title field's text: a click in it, select all, type.
     private func retitle(_ window: TestWindow, to title: String) throws {
         try window.click(identifier: "page-title")
+        #if os(macOS)
         window.typeKey("a", modifierFlags: .command)
+        #else
+        window.typeKey("a", modifierFlags: .control)   // select all is Ctrl+A off macOS
+        #endif
         window.typeText(title)
         settle(window)
     }
